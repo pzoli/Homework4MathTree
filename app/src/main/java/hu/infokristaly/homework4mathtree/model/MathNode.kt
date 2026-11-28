@@ -11,23 +11,27 @@ sealed class Value : java.io.Serializable {
     data class Number(val value: Double) : Value()
     data class Text(val value: String) : Value()
     data class Bool(val value: Boolean) : Value()
+    data class ListValue(val elements: MutableList<Value> = mutableListOf()) : Value()
 
     fun toDouble(): Double = when (this) {
         is Number -> value
         is Bool -> if (value) 1.0 else 0.0
         is Text -> value.toDoubleOrNull() ?: 0.0
+        is ListValue -> elements.size.toDouble()
     }
 
     fun toBoolean(): Boolean = when (this) {
         is Bool -> value
         is Number -> value != 0.0
         is Text -> value.isNotEmpty() && value.lowercase() != "false" && value.lowercase() != "hamis" && value != "0"
+        is ListValue -> elements.isNotEmpty()
     }
 
     fun toDisplayString(): String = when (this) {
         is Number -> if (value % 1.0 == 0.0) value.toLong().toString() else String.format(Locale.US, "%.4f", value)
         is Text -> value
         is Bool -> if (value) "true (igaz)" else "false (hamis)"
+        is ListValue -> "[${elements.joinToString(", ") { it.toDisplayString() }}]"
     }
 }
 
@@ -346,3 +350,72 @@ class FunctionCallNode(
     override val description: String = "Függvényhívás: $functionName"
     override fun getValue(): Value = functionBodyTree.getValue()
 }
+
+/**
+ * Lista vagy szöveg indexelése: pl. lista[0], lista[i], lista[i + 1].
+ * Támogatja a változóra és tetszőleges kifejezésre való hivatkozást indexként.
+ */
+class IndexAccessNode(
+    val target: ExpressionNode,
+    val indexExpression: ExpressionNode
+) : ExpressionNode() {
+    override val symbol: String get() = "${target.symbol}[${indexExpression.symbol}]"
+    override val description: String get() = "Listaelem indexelése ($symbol)"
+    override fun getValue(): Value {
+        val targetVal = target.getValue()
+        val indexVal = indexExpression.getValue()
+        val index = indexVal.toDouble().toInt()
+
+        return when (targetVal) {
+            is Value.ListValue -> {
+                if (index < 0 || index >= targetVal.elements.size) {
+                    throw IndexOutOfBoundsException("Index a megengedett tartományon kívül: $index (lista mérete: ${targetVal.elements.size})")
+                }
+                targetVal.elements[index]
+            }
+            is Value.Text -> {
+                val str = targetVal.value
+                if (index < 0 || index >= str.length) {
+                    throw IndexOutOfBoundsException("Karakterindex a megengedett tartományon kívül: $index (szöveg hossza: ${str.length})")
+                }
+                Value.Text(str[index].toString())
+            }
+            else -> {
+                throw IllegalArgumentException("A(z) '${target.symbol}' típus nem indexelhető!")
+            }
+        }
+    }
+}
+
+/**
+ * Lista elem-tartalmazás vizsgálat (contains operátor).
+ * Pl. kosar contains "alma", szamok contains x
+ */
+class ContainsNode(
+    left: ExpressionNode,
+    right: ExpressionNode
+) : BinaryOperationNode(left, right) {
+    override val symbol: String = "contains"
+    override val description: String = "Tartalmazás vizsgálat (contains)"
+    override fun getValue(): Value {
+        val l = left.getValue()
+        val r = right.getValue()
+        val isContained = when (l) {
+            is Value.ListValue -> {
+                l.elements.any { elem ->
+                    when {
+                        elem is Value.Text || r is Value.Text -> elem.toDisplayString() == r.toDisplayString()
+                        elem is Value.Bool || r is Value.Bool -> elem.toBoolean() == r.toBoolean()
+                        else -> abs(elem.toDouble() - r.toDouble()) < 1e-9
+                    }
+                }
+            }
+            is Value.Text -> {
+                l.value.contains(r.toDisplayString())
+            }
+            else -> false
+        }
+        return Value.Bool(isContained)
+    }
+}
+

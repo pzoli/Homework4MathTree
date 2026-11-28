@@ -82,6 +82,7 @@ class ObjectInstanceEditorActivity : ComponentActivity() {
                     initialName = initialName,
                     initialClassName = initialClassName,
                     initialProps = initialProps,
+                    initialItems = initialObject?.items ?: emptyList(),
                     classDefsMap = classDefsMap,
                     objectsMap = objectsMap,
                     onSave = { objectInstance ->
@@ -142,6 +143,7 @@ fun ObjectInstanceEditorScreen(
     initialName: String,
     initialClassName: String,
     initialProps: Map<String, Any>,
+    initialItems: List<hu.infokristaly.homework4mathtree.model.Value> = emptyList(),
     classDefsMap: Map<String, ClassDef>,
     objectsMap: Map<String, ObjectInstance>,
     onSave: (ObjectInstance) -> Unit,
@@ -150,6 +152,7 @@ fun ObjectInstanceEditorScreen(
     var objNameInput by remember { mutableStateOf(initialName) }
     var objClassInput by remember { mutableStateOf(initialClassName) }
     var objPropsState by remember { mutableStateOf(initialProps) }
+    val availableClassNames = remember(classDefsMap) { (listOf("ArrayList") + classDefsMap.keys).distinct() }
 
     Scaffold(
         topBar = {
@@ -173,7 +176,8 @@ fun ObjectInstanceEditorScreen(
                                     ObjectInstance(
                                         name = objNameInput,
                                         className = objClassInput,
-                                        properties = objPropsState
+                                        properties = objPropsState,
+                                        items = initialItems
                                     )
                                 )
                             }
@@ -214,7 +218,7 @@ fun ObjectInstanceEditorScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                classDefsMap.keys.forEach { cdName ->
+                availableClassNames.forEach { cdName ->
                     FilterChip(
                         selected = objClassInput == cdName,
                         onClick = {
@@ -310,7 +314,8 @@ fun ObjectInstanceEditorScreen(
                                 ObjectInstance(
                                     name = objNameInput,
                                     className = objClassInput,
-                                    properties = objPropsState
+                                    properties = objPropsState,
+                                    items = initialItems
                                 )
                             )
                         }

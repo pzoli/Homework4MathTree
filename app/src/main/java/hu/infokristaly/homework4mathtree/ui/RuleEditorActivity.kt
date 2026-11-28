@@ -290,6 +290,26 @@ fun RuleEditorScreen(
                     onClick = { ruleTextInput = "unconditionally conclude that x1 = 10 + y" },
                     label = { Text("unconditionally minta", fontSize = 11.sp) }
                 )
+                SuggestionChip(
+                    onClick = { ruleTextInput = "unconditionally create list kosar" },
+                    label = { Text("create list minta", fontSize = 11.sp) }
+                )
+                SuggestionChip(
+                    onClick = { ruleTextInput = "if kosar.size < 5 then add \"alma\" to kosar" },
+                    label = { Text("add to list minta", fontSize = 11.sp) }
+                )
+                SuggestionChip(
+                    onClick = { ruleTextInput = "if kosar[i] == \"alma\" then set kosar[i] = \"szilva\"" },
+                    label = { Text("kosar[i] változó index minta", fontSize = 11.sp) }
+                )
+                SuggestionChip(
+                    onClick = { ruleTextInput = "if i >= 0 then insert \"körte\" into kosar at i + 1" },
+                    label = { Text("insert at (i+1) minta", fontSize = 11.sp) }
+                )
+                SuggestionChip(
+                    onClick = { ruleTextInput = "if kosar contains \"alma\" then remove \"alma\" from kosar" },
+                    label = { Text("contains & remove minta", fontSize = 11.sp) }
+                )
             }
 
             // EGYETLEN SZÖVEGBEVITELI MEZŐ A SZABÁLYNAK
@@ -300,7 +320,7 @@ fun RuleEditorScreen(
                     ruleError = null
                 },
                 label = { Text("Szabály Szövege (if...then...)") },
-                placeholder = { Text("pl.: unconditionally create object from Alma into variable alma1") },
+                placeholder = { Text("pl.: if kosar[i] == \"alma\" then set kosar[i] = \"szilva\"") },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 4,
                 maxLines = 8,
@@ -316,13 +336,22 @@ fun RuleEditorScreen(
                     "then start timer ",
                     "then stop timer ",
                     "then create object from ",
+                    "then create list ",
+                    "then add ",
+                    "then insert ",
+                    "then remove ",
+                    "then remove at ",
+                    "then set ",
+                    "then clear ",
                     "unconditionally conclude that ",
                     "unconditionally invoke ",
                     "unconditionally start timer ",
                     "unconditionally stop timer ",
                     "unconditionally create object from ",
+                    "unconditionally create list ",
                     "into variable ",
                     "into property ",
+                    "contains ",
                     "and ",
                     "or ",
                     "not "

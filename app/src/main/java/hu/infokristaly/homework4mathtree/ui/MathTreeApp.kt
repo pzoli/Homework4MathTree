@@ -758,6 +758,15 @@ fun MathTreeApp(
                                         }
                                     }
 
+                                    if (obj.className.equals("ArrayList", ignoreCase = true) || obj.className.equals("List", ignoreCase = true)) {
+                                        Text(
+                                            text = if (obj.items.isEmpty()) "Lista üres []" else "Elemek (${obj.items.size}): [${obj.items.joinToString(", ") { it.toDisplayString() }}]",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+
                                     // REKURZÍV FELÜLETI SZERKESZTŐ AZ OBJEKTUM KÁRTYÁN
                                     RecursiveObjectPropertiesEditor(
                                         parentPath = obj.name,

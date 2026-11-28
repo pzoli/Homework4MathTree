@@ -36,9 +36,10 @@ data class ClassDef(
  * Egy ClassDef alapján létrejött példány a mezők konkrét gépelt értékeivel (NumberNode, BooleanNode, StringNode, beágyazott ObjectInstance).
  */
 data class ObjectInstance(
-    val name: String,                            // Objektum neve (pl. "zöldAlma", "zöldAlmafa")
-    val className: String,                       // Az Osztály (ClassDef) neve (pl. "Alma")
-    val properties: Map<String, Any> = emptyMap() // Mezőnév -> Típusos Érték (NumberNode, StringNode, beágyazott ObjectInstance, etc.)
+    val name: String,                            // Objektum neve (pl. "zöldAlma", "zöldAlmafa", "kosar")
+    val className: String,                       // Az Osztály (ClassDef) neve (pl. "Alma", "ArrayList")
+    val properties: Map<String, Any> = emptyMap(), // Mezőnév -> Típusos Érték
+    val items: List<Value> = emptyList()         // Lista típusú objektumok (pl. ArrayList) elemei
 ) : java.io.Serializable {
     fun toJsonString(): String {
         val propsStr = properties.toMap().entries.joinToString(",") { (k, v) ->
@@ -50,7 +51,10 @@ data class ObjectInstance(
             }
             "\"${escapeJson(k)}\":$valStr"
         }
-        return "{\"name\":\"${escapeJson(name)}\",\"className\":\"${escapeJson(className)}\",\"properties\":{$propsStr}}"
+        val itemsStr = items.joinToString(",") { item ->
+            "\"${escapeJson(item.toDisplayString())}\""
+        }
+        return "{\"name\":\"${escapeJson(name)}\",\"className\":\"${escapeJson(className)}\",\"properties\":{$propsStr},\"items\":[$itemsStr]}"
     }
 
     companion object {
@@ -71,7 +75,13 @@ data class ObjectInstance(
                     props[k] = v ?: ""
                 }
             }
-            return ObjectInstance(name, className, props)
+            val itemsList = mutableListOf<Value>()
+            (map["items"] as? List<*>)?.forEach { itemAny ->
+                if (itemAny != null) {
+                    itemsList.add(parseVariableValue(itemAny.toString()))
+                }
+            }
+            return ObjectInstance(name, className, props, itemsList)
         }
     }
 }
@@ -167,7 +177,13 @@ fun updateLocalNestedPropertyValue(
 
 fun getPropertyValueAsString(propValue: Any?): String {
     return when (propValue) {
-        is ObjectInstance -> propValue.name
+        is ObjectInstance -> {
+            if (propValue.className.equals("ArrayList", ignoreCase = true) || propValue.className.equals("List", ignoreCase = true)) {
+                "[${propValue.items.joinToString(", ") { it.toDisplayString() }}]"
+            } else {
+                propValue.name
+            }
+        }
         is ExpressionNode -> propValue.getValue().toDisplayString()
         is Value -> propValue.toDisplayString()
         is Number -> propValue.toString()
@@ -178,7 +194,13 @@ fun getPropertyValueAsString(propValue: Any?): String {
 
 fun getPropertyValueAsValue(propValue: Any?): Value {
     return when (propValue) {
-        is ObjectInstance -> Value.Text(propValue.name)
+        is ObjectInstance -> {
+            if (propValue.className.equals("ArrayList", ignoreCase = true) || propValue.className.equals("List", ignoreCase = true)) {
+                Value.ListValue(propValue.items.toMutableList())
+            } else {
+                Value.Text(propValue.name)
+            }
+        }
         is ExpressionNode -> propValue.getValue()
         is Value -> propValue
         is Number -> Value.Number(propValue.toDouble())
@@ -249,12 +271,49 @@ sealed class RuleAction : java.io.Serializable {
         val target: String
     ) : RuleAction()
 
+    data class ListAdd(
+        val listName: String,
+        val valueExpression: String
+    ) : RuleAction()
+
+    data class ListInsert(
+        val listName: String,
+        val indexExpression: String,
+        val valueExpression: String
+    ) : RuleAction()
+
+    data class ListRemove(
+        val listName: String,
+        val valueExpression: String
+    ) : RuleAction()
+
+    data class ListRemoveAt(
+        val listName: String,
+        val indexExpression: String
+    ) : RuleAction()
+
+    data class ListSet(
+        val listName: String,
+        val indexExpression: String,
+        val valueExpression: String
+    ) : RuleAction()
+
+    data class ListClear(
+        val listName: String
+    ) : RuleAction()
+
     fun toActionText(): String {
         return when (this) {
             is Assignment -> "conclude that $targetVariable = $valueExpression"
             is Focus -> "invoke $focusLabel rules"
             is TimerAction -> "$action timer $timerName"
             is CreateObject -> "create object from $className into ${if (target.contains(".")) "property $target" else "variable $target"}"
+            is ListAdd -> "add $valueExpression to $listName"
+            is ListInsert -> "insert $valueExpression into $listName at $indexExpression"
+            is ListRemove -> "remove $valueExpression from $listName"
+            is ListRemoveAt -> "remove at $indexExpression from $listName"
+            is ListSet -> "set $listName[$indexExpression] = $valueExpression"
+            is ListClear -> "clear $listName"
         }
     }
 }
@@ -380,6 +439,12 @@ private fun actionToJson(action: RuleAction): String {
         is RuleAction.Focus -> "{\"type\":\"Focus\",\"focusLabel\":\"${escapeJson(action.focusLabel)}\"}"
         is RuleAction.TimerAction -> "{\"type\":\"TimerAction\",\"action\":\"${escapeJson(action.action)}\",\"timerName\":\"${escapeJson(action.timerName)}\"}"
         is RuleAction.CreateObject -> "{\"type\":\"CreateObject\",\"className\":\"${escapeJson(action.className)}\",\"target\":\"${escapeJson(action.target)}\"}"
+        is RuleAction.ListAdd -> "{\"type\":\"ListAdd\",\"listName\":\"${escapeJson(action.listName)}\",\"valueExpression\":\"${escapeJson(action.valueExpression)}\"}"
+        is RuleAction.ListInsert -> "{\"type\":\"ListInsert\",\"listName\":\"${escapeJson(action.listName)}\",\"indexExpression\":\"${escapeJson(action.indexExpression)}\",\"valueExpression\":\"${escapeJson(action.valueExpression)}\"}"
+        is RuleAction.ListRemove -> "{\"type\":\"ListRemove\",\"listName\":\"${escapeJson(action.listName)}\",\"valueExpression\":\"${escapeJson(action.valueExpression)}\"}"
+        is RuleAction.ListRemoveAt -> "{\"type\":\"ListRemoveAt\",\"listName\":\"${escapeJson(action.listName)}\",\"indexExpression\":\"${escapeJson(action.indexExpression)}\"}"
+        is RuleAction.ListSet -> "{\"type\":\"ListSet\",\"listName\":\"${escapeJson(action.listName)}\",\"indexExpression\":\"${escapeJson(action.indexExpression)}\",\"valueExpression\":\"${escapeJson(action.valueExpression)}\"}"
+        is RuleAction.ListClear -> "{\"type\":\"ListClear\",\"listName\":\"${escapeJson(action.listName)}\"}"
     }
 }
 
@@ -404,6 +469,37 @@ private fun parseRuleActionFromMap(map: Map<String, Any?>): RuleAction? {
             val cName = map["className"]?.toString() ?: ""
             val target = map["target"]?.toString() ?: ""
             RuleAction.CreateObject(cName, target)
+        }
+        "ListAdd" -> {
+            val lName = map["listName"]?.toString() ?: ""
+            val vExpr = map["valueExpression"]?.toString() ?: ""
+            RuleAction.ListAdd(lName, vExpr)
+        }
+        "ListInsert" -> {
+            val lName = map["listName"]?.toString() ?: ""
+            val idxExpr = map["indexExpression"]?.toString() ?: "0"
+            val vExpr = map["valueExpression"]?.toString() ?: ""
+            RuleAction.ListInsert(lName, idxExpr, vExpr)
+        }
+        "ListRemove" -> {
+            val lName = map["listName"]?.toString() ?: ""
+            val vExpr = map["valueExpression"]?.toString() ?: ""
+            RuleAction.ListRemove(lName, vExpr)
+        }
+        "ListRemoveAt" -> {
+            val lName = map["listName"]?.toString() ?: ""
+            val idxExpr = map["indexExpression"]?.toString() ?: "0"
+            RuleAction.ListRemoveAt(lName, idxExpr)
+        }
+        "ListSet" -> {
+            val lName = map["listName"]?.toString() ?: ""
+            val idxExpr = map["indexExpression"]?.toString() ?: "0"
+            val vExpr = map["valueExpression"]?.toString() ?: ""
+            RuleAction.ListSet(lName, idxExpr, vExpr)
+        }
+        "ListClear" -> {
+            val lName = map["listName"]?.toString() ?: ""
+            RuleAction.ListClear(lName)
         }
         else -> null
     }
@@ -592,7 +688,114 @@ object RuleParser {
             return RuleAction.CreateObject(classNamePart, targetPart)
         }
 
-        // 4. "conclude that <változó> = <kifejezés>" vagy "<változó> = <kifejezés>"
+        // 4. "create list <név>" / "create arraylist <név>"
+        if (lower.startsWith("create list ") || lower.startsWith("create arraylist ")) {
+            val prefixLen = if (lower.startsWith("create list ")) 12 else 17
+            val listName = rest.substring(prefixLen).trim()
+            if (listName.isEmpty()) {
+                throw IllegalArgumentException("Meg kell adni a lista nevét a 'create list' után!")
+            }
+            return RuleAction.CreateObject("ArrayList", listName)
+        }
+
+        // 5. "add <kifejezés> to <lista>" / "add <kifejezés> to list <lista>"
+        if (lower.startsWith("add ")) {
+            val toIndex = lower.lastIndexOf(" to ")
+            if (toIndex != -1 && toIndex > 4) {
+                val valExpr = rest.substring(4, toIndex).trim()
+                var listPart = rest.substring(toIndex + 4).trim()
+                if (listPart.lowercase().startsWith("list ")) {
+                    listPart = listPart.substring(5).trim()
+                }
+                if (valExpr.isNotEmpty() && listPart.isNotEmpty()) {
+                    return RuleAction.ListAdd(listPart, valExpr)
+                }
+            }
+        }
+
+        // 6. "insert <kifejezés> into <lista> at <indexKifejezés>"
+        if (lower.startsWith("insert ")) {
+            val intoIndex = lower.indexOf(" into ")
+            val atIndex = lower.lastIndexOf(" at ")
+            if (intoIndex != -1 && atIndex != -1 && atIndex > intoIndex) {
+                val valExpr = rest.substring(7, intoIndex).trim()
+                var listPart = rest.substring(intoIndex + 6, atIndex).trim()
+                if (listPart.lowercase().startsWith("list ")) {
+                    listPart = listPart.substring(5).trim()
+                }
+                var indexExpr = rest.substring(atIndex + 4).trim()
+                if (indexExpr.lowercase().startsWith("index ")) {
+                    indexExpr = indexExpr.substring(6).trim()
+                }
+                if (valExpr.isNotEmpty() && listPart.isNotEmpty() && indexExpr.isNotEmpty()) {
+                    return RuleAction.ListInsert(listPart, indexExpr, valExpr)
+                }
+            }
+        }
+
+        // 7. "remove at <indexKifejezés> from <lista>"
+        if (lower.startsWith("remove at ")) {
+            val fromIndex = lower.indexOf(" from ")
+            if (fromIndex != -1) {
+                var indexExpr = rest.substring(10, fromIndex).trim()
+                if (indexExpr.lowercase().startsWith("index ")) {
+                    indexExpr = indexExpr.substring(6).trim()
+                }
+                var listPart = rest.substring(fromIndex + 6).trim()
+                if (listPart.lowercase().startsWith("list ")) {
+                    listPart = listPart.substring(5).trim()
+                }
+                if (indexExpr.isNotEmpty() && listPart.isNotEmpty()) {
+                    return RuleAction.ListRemoveAt(listPart, indexExpr)
+                }
+            }
+        }
+
+        // 8. "remove <kifejezés> from <lista>"
+        if (lower.startsWith("remove ")) {
+            val fromIndex = lower.indexOf(" from ")
+            if (fromIndex != -1) {
+                val valExpr = rest.substring(7, fromIndex).trim()
+                var listPart = rest.substring(fromIndex + 6).trim()
+                if (listPart.lowercase().startsWith("list ")) {
+                    listPart = listPart.substring(5).trim()
+                }
+                if (valExpr.isNotEmpty() && listPart.isNotEmpty()) {
+                    return RuleAction.ListRemove(listPart, valExpr)
+                }
+            }
+        }
+
+        // 9. "clear <lista>" / "clear list <lista>"
+        if (lower.startsWith("clear ")) {
+            var listPart = rest.substring(6).trim()
+            if (listPart.lowercase().startsWith("list ")) {
+                listPart = listPart.substring(5).trim()
+            }
+            if (listPart.isNotEmpty()) {
+                return RuleAction.ListClear(listPart)
+            }
+        }
+
+        // 10. "set <lista>[<indexKifejezés>] = <kifejezés>"
+        if (lower.startsWith("set ")) {
+            val eqIndex = rest.indexOf('=')
+            if (eqIndex != -1) {
+                val targetPart = rest.substring(4, eqIndex).trim()
+                val valExpr = rest.substring(eqIndex + 1).trim()
+                val bracketOpen = targetPart.indexOf('[')
+                val bracketClose = targetPart.lastIndexOf(']')
+                if (bracketOpen != -1 && bracketClose > bracketOpen) {
+                    val listName = targetPart.substring(0, bracketOpen).trim()
+                    val indexExpr = targetPart.substring(bracketOpen + 1, bracketClose).trim()
+                    if (listName.isNotEmpty() && indexExpr.isNotEmpty() && valExpr.isNotEmpty()) {
+                        return RuleAction.ListSet(listName, indexExpr, valExpr)
+                    }
+                }
+            }
+        }
+
+        // 11. "conclude that <változó> = <kifejezés>" vagy "<változó> = <kifejezés>"
         var concludePart = rest
         if (lower.startsWith("conclude that ")) {
             concludePart = rest.substring(13).trim()
@@ -602,7 +805,7 @@ object RuleParser {
 
         val eqIndex = concludePart.indexOf('=')
         if (eqIndex == -1) {
-            throw IllegalArgumentException("A 'then' utáni akciónál meg kell adni egy érvényes műveletet (értékadás, időzítő vezérlés, fókusz vagy objektum létrehozás)!")
+            throw IllegalArgumentException("A 'then' utáni akciónál meg kell adni egy érvényes műveletet (értékadás, időzítő vezérlés, fókusz, objektum vagy listakezelés)!")
         }
 
         val targetVar = concludePart.substring(0, eqIndex).trim()
@@ -613,6 +816,17 @@ object RuleParser {
         }
         if (valExpr.isEmpty()) {
             throw IllegalArgumentException("Hiányzó érték kifejezés az '=' után!")
+        }
+
+        // Ha a cél egy indexelt listaelem: lista[i] = valExpr
+        val bracketOpen = targetVar.indexOf('[')
+        val bracketClose = targetVar.lastIndexOf(']')
+        if (bracketOpen != -1 && bracketClose > bracketOpen) {
+            val listName = targetVar.substring(0, bracketOpen).trim()
+            val indexExpr = targetVar.substring(bracketOpen + 1, bracketClose).trim()
+            if (listName.isNotEmpty() && indexExpr.isNotEmpty()) {
+                return RuleAction.ListSet(listName, indexExpr, valExpr)
+            }
         }
 
         return RuleAction.Assignment(targetVar, valExpr)
@@ -796,6 +1010,10 @@ data class Simulation(
                 )
             ),
             classDefs = mapOf(
+                "ArrayList" to ClassDef(
+                    name = "ArrayList",
+                    properties = mapOf("size" to "NumberNode", "isEmpty" to "BooleanNode")
+                ),
                 "Alma" to ClassDef(
                     name = "Alma",
                     properties = mapOf("szín" to "StringNode", "súly" to "NumberNode")

@@ -587,4 +587,152 @@ class MathParserTest {
 
         assertEquals(ruleText, rule.toRuleText())
     }
+
+    @Test
+    fun testListConstantAndVariableIndexing() {
+        val sim = Simulation()
+        val kosarObj = ObjectInstance(
+            name = "kosar",
+            className = "ArrayList",
+            properties = emptyMap(),
+            items = listOf(Value.Text("alma"), Value.Text("körte"), Value.Text("szilva"))
+        )
+        val activeWs = sim.getActiveWorkspace()
+        val updatedWs = activeWs.copy(objects = activeWs.objects + ("kosar" to kosarObj))
+        val updatedSim = sim.copy(workspaces = sim.workspaces + (activeWs.name to updatedWs))
+
+        // 1. Konstans szám indexelés
+        val treeConst0 = parser.parse("kosar[0]", simulation = updatedSim)
+        assertEquals("alma", treeConst0.getValue().toDisplayString())
+
+        val treeConst1 = parser.parse("kosar[1]", simulation = updatedSim)
+        assertEquals("körte", treeConst1.getValue().toDisplayString())
+
+        val treeConst2 = parser.parse("kosar[2]", simulation = updatedSim)
+        assertEquals("szilva", treeConst2.getValue().toDisplayString())
+
+        // 2. Változóra hivatkozás indexként: kosar[i]
+        val varsWithI0 = mapOf("i" to Value.Number(0.0))
+        val treeVarI0 = parser.parse("kosar[i]", variables = varsWithI0, simulation = updatedSim)
+        assertEquals("alma", treeVarI0.getValue().toDisplayString())
+
+        val varsWithI1 = mapOf("i" to Value.Number(1.0))
+        val treeVarI1 = parser.parse("kosar[i]", variables = varsWithI1, simulation = updatedSim)
+        assertEquals("körte", treeVarI1.getValue().toDisplayString())
+
+        val varsWithI2 = mapOf("i" to Value.Number(2.0))
+        val treeVarI2 = parser.parse("kosar[i]", variables = varsWithI2, simulation = updatedSim)
+        assertEquals("szilva", treeVarI2.getValue().toDisplayString())
+
+        // 3. Változós kifejezés indexként: kosar[i + 1], kosar[idx * 2]
+        val treeExpr1 = parser.parse("kosar[i + 1]", variables = varsWithI0, simulation = updatedSim)
+        assertEquals("körte", treeExpr1.getValue().toDisplayString())
+
+        val varsWithIdx = mapOf("idx" to Value.Number(1.0))
+        val treeExpr2 = parser.parse("kosar[idx * 2]", variables = varsWithIdx, simulation = updatedSim)
+        assertEquals("szilva", treeExpr2.getValue().toDisplayString())
+
+        // 4. Tulajdonság alapú lekérdezések: kosar.size, kosar.isEmpty
+        val treeSize = parser.parse("kosar.size", simulation = updatedSim)
+        assertEquals(3.0, treeSize.getValue().toDouble(), 0.0001)
+
+        val treeIsEmpty = parser.parse("kosar.isEmpty", simulation = updatedSim)
+        assertEquals(false, treeIsEmpty.getValue().toBoolean())
+
+        // 5. Tartalmazás vizsgálat (contains)
+        val treeContains1 = parser.parse("kosar contains \"alma\"", simulation = updatedSim)
+        assertTrue(treeContains1.getValue().toBoolean())
+
+        val treeContains2 = parser.parse("kosar contains \"barack\"", simulation = updatedSim)
+        assertFalse(treeContains2.getValue().toBoolean())
+
+        // 6. Feltételben változó indexeléssel
+        val condTree = parser.parse("kosar[i] == \"alma\"", variables = varsWithI0, simulation = updatedSim)
+        assertTrue(condTree.getValue().toBoolean())
+    }
+
+    @Test
+    fun testListRuleActionParsingWithVariableIndex() {
+        // 1. "create list <név>"
+        val rule1 = RuleParser.parseRuleText("Rule 1", "unconditionally create list kosar")
+        assertTrue(rule1.actions[0] is RuleAction.CreateObject)
+        assertEquals("ArrayList", (rule1.actions[0] as RuleAction.CreateObject).className)
+        assertEquals("kosar", (rule1.actions[0] as RuleAction.CreateObject).target)
+
+        // 2. "add <expr> to <lista>"
+        val rule2 = RuleParser.parseRuleText("Rule 2", "if x > 0 then add \"alma\" to kosar")
+        assertTrue(rule2.actions[0] is RuleAction.ListAdd)
+        assertEquals("kosar", (rule2.actions[0] as RuleAction.ListAdd).listName)
+        assertEquals("\"alma\"", (rule2.actions[0] as RuleAction.ListAdd).valueExpression)
+
+        // 3. "insert <expr> into <lista> at <indexExpr>" változóval és kifejezéssel!
+        val rule3 = RuleParser.parseRuleText("Rule 3", "if i >= 0 then insert \"narancs\" into kosar at i")
+        assertTrue(rule3.actions[0] is RuleAction.ListInsert)
+        assertEquals("kosar", (rule3.actions[0] as RuleAction.ListInsert).listName)
+        assertEquals("i", (rule3.actions[0] as RuleAction.ListInsert).indexExpression)
+        assertEquals("\"narancs\"", (rule3.actions[0] as RuleAction.ListInsert).valueExpression)
+
+        val rule3b = RuleParser.parseRuleText("Rule 3b", "if i >= 0 then insert (x * 2) into list szamok at idx + 1")
+        assertTrue(rule3b.actions[0] is RuleAction.ListInsert)
+        assertEquals("szamok", (rule3b.actions[0] as RuleAction.ListInsert).listName)
+        assertEquals("idx + 1", (rule3b.actions[0] as RuleAction.ListInsert).indexExpression)
+        assertEquals("(x * 2)", (rule3b.actions[0] as RuleAction.ListInsert).valueExpression)
+
+        // 4. "remove at <indexExpr> from <lista>" változó indexeléssel
+        val rule4 = RuleParser.parseRuleText("Rule 4", "if i < kosar.size then remove at i from kosar")
+        assertTrue(rule4.actions[0] is RuleAction.ListRemoveAt)
+        assertEquals("kosar", (rule4.actions[0] as RuleAction.ListRemoveAt).listName)
+        assertEquals("i", (rule4.actions[0] as RuleAction.ListRemoveAt).indexExpression)
+
+        // 5. "remove <expr> from <lista>"
+        val rule5 = RuleParser.parseRuleText("Rule 5", "if kosar contains \"alma\" then remove \"alma\" from kosar")
+        assertTrue(rule5.actions[0] is RuleAction.ListRemove)
+        assertEquals("kosar", (rule5.actions[0] as RuleAction.ListRemove).listName)
+        assertEquals("\"alma\"", (rule5.actions[0] as RuleAction.ListRemove).valueExpression)
+
+        // 6. "set <lista>[<indexExpr>] = <expr>" változó indexeléssel
+        val rule6 = RuleParser.parseRuleText("Rule 6", "if i == 0 then set kosar[i] = \"szilva\"")
+        assertTrue(rule6.actions[0] is RuleAction.ListSet)
+        assertEquals("kosar", (rule6.actions[0] as RuleAction.ListSet).listName)
+        assertEquals("i", (rule6.actions[0] as RuleAction.ListSet).indexExpression)
+        assertEquals("\"szilva\"", (rule6.actions[0] as RuleAction.ListSet).valueExpression)
+
+        // 7. "conclude that <lista>[<indexExpr>] = <expr>" változó indexeléssel
+        val rule7 = RuleParser.parseRuleText("Rule 7", "if idx > 0 then conclude that szamok[idx + 1] = x * 10")
+        assertTrue(rule7.actions[0] is RuleAction.ListSet)
+        assertEquals("szamok", (rule7.actions[0] as RuleAction.ListSet).listName)
+        assertEquals("idx + 1", (rule7.actions[0] as RuleAction.ListSet).indexExpression)
+        assertEquals("x * 10", (rule7.actions[0] as RuleAction.ListSet).valueExpression)
+
+        // 8. "clear <lista>"
+        val rule8 = RuleParser.parseRuleText("Rule 8", "if kosar.size > 10 then clear kosar")
+        assertTrue(rule8.actions[0] is RuleAction.ListClear)
+        assertEquals("kosar", (rule8.actions[0] as RuleAction.ListClear).listName)
+    }
+
+    @Test
+    fun testMultiActionRuleWithListAndVariableIndex() {
+        val ruleText = "if i >= 0 then add \"alma\" to kosar then set kosar[i] = \"pirosAlma\" then insert \"körte\" into kosar at i + 1"
+        val rule = RuleParser.parseRuleText("List Multi Action", ruleText)
+
+        assertEquals("i >= 0", rule.conditionExpression)
+        assertEquals(3, rule.actions.size)
+
+        assertTrue(rule.actions[0] is RuleAction.ListAdd)
+        assertEquals("kosar", (rule.actions[0] as RuleAction.ListAdd).listName)
+        assertEquals("\"alma\"", (rule.actions[0] as RuleAction.ListAdd).valueExpression)
+
+        assertTrue(rule.actions[1] is RuleAction.ListSet)
+        assertEquals("kosar", (rule.actions[1] as RuleAction.ListSet).listName)
+        assertEquals("i", (rule.actions[1] as RuleAction.ListSet).indexExpression)
+        assertEquals("\"pirosAlma\"", (rule.actions[1] as RuleAction.ListSet).valueExpression)
+
+        assertTrue(rule.actions[2] is RuleAction.ListInsert)
+        assertEquals("kosar", (rule.actions[2] as RuleAction.ListInsert).listName)
+        assertEquals("i + 1", (rule.actions[2] as RuleAction.ListInsert).indexExpression)
+        assertEquals("\"körte\"", (rule.actions[2] as RuleAction.ListInsert).valueExpression)
+
+        assertEquals(ruleText, rule.toRuleText())
+    }
 }
+

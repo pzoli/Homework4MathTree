@@ -579,6 +579,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         if (refLower == changedLower) return true
         if (changedLower.endsWith(".$refLower") || refLower.endsWith(".$changedLower")) return true
         if (changedLower.startsWith("$refLower.") || refLower.startsWith("$changedLower.")) return true
+        if (changedLower.startsWith("$refLower[") || refLower.startsWith("$changedLower[")) return true
 
         return false
     }
@@ -723,6 +724,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                     withContext(Dispatchers.Main) {
                                         val currentWs = simulation.getActiveWorkspace()
                                         val targetClassDef = currentWs.classDefs[targetClass]
+                                        val isArrayList = targetClass.equals("ArrayList", ignoreCase = true) || targetClass.equals("List", ignoreCase = true)
 
                                         val alreadyExists = if (target.contains(".")) {
                                             val resolvedVal = resolveObjectPropertyPath(target, currentWs, simulation)
@@ -731,9 +733,9 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                             currentWs.objects.containsKey(target)
                                         }
 
-                                        if (!alreadyExists && targetClassDef != null) {
+                                        if (!alreadyExists && (targetClassDef != null || isArrayList)) {
                                             val subProps = mutableMapOf<String, Any>()
-                                            targetClassDef.properties.forEach { (pName, pType) ->
+                                            targetClassDef?.properties?.forEach { (pName, pType) ->
                                                 subProps[pName] = createTypedPropertyValue(pType, "")
                                             }
 
@@ -745,8 +747,9 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
 
                                             val newObj = ObjectInstance(
                                                 name = newObjName,
-                                                className = targetClass,
-                                                properties = subProps
+                                                className = if (isArrayList) "ArrayList" else targetClass,
+                                                properties = subProps,
+                                                items = emptyList()
                                             )
 
                                             if (target.contains(".")) {
@@ -758,11 +761,244 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                                 )
                                                 simulation = updatedSim
                                             } else {
-                                                addVariable(varName = target, valueStr = newObjName, typeName = targetClass)
+                                                addVariable(varName = target, valueStr = newObjName, typeName = if (isArrayList) "ArrayList" else targetClass)
                                                 val updatedObjects = simulation.getActiveWorkspace().objects + (target to newObj)
                                                 val updatedWs = simulation.getActiveWorkspace().copy(objects = updatedObjects)
                                                 val updatedWorkspaces = simulation.workspaces + (updatedWs.name to updatedWs)
                                                 simulation = simulation.copy(workspaces = updatedWorkspaces)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                is RuleAction.ListAdd -> {
+                                    val currentValVars = updatedVars.mapValues { parseVariableValue(it.value) }
+                                    val evaluatedVal = parser.parse(
+                                        input = action.valueExpression,
+                                        variables = currentValVars,
+                                        userFunctions = userFuncMap,
+                                        isDegreeMode = isDegreeMode,
+                                        simulation = simulation
+                                    ).getValue()
+
+                                    withContext(Dispatchers.Main) {
+                                        val currentWs = simulation.getActiveWorkspace()
+                                        val existingObj = currentWs.objects[action.listName] ?: ObjectInstance(
+                                            name = action.listName,
+                                            className = "ArrayList",
+                                            properties = emptyMap(),
+                                            items = emptyList()
+                                        )
+                                        val updatedObj = existingObj.copy(items = existingObj.items + evaluatedVal)
+                                        val updatedObjects = currentWs.objects + (action.listName to updatedObj)
+                                        val updatedWs = currentWs.copy(objects = updatedObjects)
+                                        simulation = simulation.copy(workspaces = simulation.workspaces + (updatedWs.name to updatedWs))
+
+                                        if (currentRule.mayCauseChaining) {
+                                            val dependentRules = activeWorkspace.rules.filter { dependentRule ->
+                                                dependentRule.isActive &&
+                                                    !dependentRule.isUnconditional &&
+                                                    dependentRule.referencedVariables.any { isPathReferenced(it, action.listName) } &&
+                                                    !queue.contains(dependentRule)
+                                            }
+                                            queue.addAll(dependentRules)
+                                        }
+                                    }
+                                }
+
+                                is RuleAction.ListInsert -> {
+                                    val currentValVars = updatedVars.mapValues { parseVariableValue(it.value) }
+                                    val indexVal = parser.parse(
+                                        input = action.indexExpression,
+                                        variables = currentValVars,
+                                        userFunctions = userFuncMap,
+                                        isDegreeMode = isDegreeMode,
+                                        simulation = simulation
+                                    ).getValue()
+                                    val idx = indexVal.toDouble().toInt()
+
+                                    val evaluatedVal = parser.parse(
+                                        input = action.valueExpression,
+                                        variables = currentValVars,
+                                        userFunctions = userFuncMap,
+                                        isDegreeMode = isDegreeMode,
+                                        simulation = simulation
+                                    ).getValue()
+
+                                    withContext(Dispatchers.Main) {
+                                        val currentWs = simulation.getActiveWorkspace()
+                                        val existingObj = currentWs.objects[action.listName] ?: ObjectInstance(
+                                            name = action.listName,
+                                            className = "ArrayList",
+                                            properties = emptyMap(),
+                                            items = emptyList()
+                                        )
+                                        val mutable = existingObj.items.toMutableList()
+                                        val clampedIdx = idx.coerceIn(0, mutable.size)
+                                        mutable.add(clampedIdx, evaluatedVal)
+                                        val updatedObj = existingObj.copy(items = mutable)
+                                        val updatedObjects = currentWs.objects + (action.listName to updatedObj)
+                                        val updatedWs = currentWs.copy(objects = updatedObjects)
+                                        simulation = simulation.copy(workspaces = simulation.workspaces + (updatedWs.name to updatedWs))
+
+                                        if (currentRule.mayCauseChaining) {
+                                            val dependentRules = activeWorkspace.rules.filter { dependentRule ->
+                                                dependentRule.isActive &&
+                                                    !dependentRule.isUnconditional &&
+                                                    dependentRule.referencedVariables.any { isPathReferenced(it, action.listName) } &&
+                                                    !queue.contains(dependentRule)
+                                            }
+                                            queue.addAll(dependentRules)
+                                        }
+                                    }
+                                }
+
+                                is RuleAction.ListRemove -> {
+                                    val currentValVars = updatedVars.mapValues { parseVariableValue(it.value) }
+                                    val evaluatedVal = parser.parse(
+                                        input = action.valueExpression,
+                                        variables = currentValVars,
+                                        userFunctions = userFuncMap,
+                                        isDegreeMode = isDegreeMode,
+                                        simulation = simulation
+                                    ).getValue()
+
+                                    withContext(Dispatchers.Main) {
+                                        val currentWs = simulation.getActiveWorkspace()
+                                        val existingObj = currentWs.objects[action.listName]
+                                        if (existingObj != null) {
+                                            val mutable = existingObj.items.toMutableList()
+                                            val removeIdx = mutable.indexOfFirst { elem ->
+                                                when {
+                                                    elem is Value.Text || evaluatedVal is Value.Text -> elem.toDisplayString() == evaluatedVal.toDisplayString()
+                                                    elem is Value.Bool || evaluatedVal is Value.Bool -> elem.toBoolean() == evaluatedVal.toBoolean()
+                                                    else -> kotlin.math.abs(elem.toDouble() - evaluatedVal.toDouble()) < 1e-9
+                                                }
+                                            }
+                                            if (removeIdx != -1) {
+                                                mutable.removeAt(removeIdx)
+                                                val updatedObj = existingObj.copy(items = mutable)
+                                                val updatedObjects = currentWs.objects + (action.listName to updatedObj)
+                                                val updatedWs = currentWs.copy(objects = updatedObjects)
+                                                simulation = simulation.copy(workspaces = simulation.workspaces + (updatedWs.name to updatedWs))
+
+                                                if (currentRule.mayCauseChaining) {
+                                                    val dependentRules = activeWorkspace.rules.filter { dependentRule ->
+                                                        dependentRule.isActive &&
+                                                            !dependentRule.isUnconditional &&
+                                                            dependentRule.referencedVariables.any { isPathReferenced(it, action.listName) } &&
+                                                            !queue.contains(dependentRule)
+                                                    }
+                                                    queue.addAll(dependentRules)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                is RuleAction.ListRemoveAt -> {
+                                    val currentValVars = updatedVars.mapValues { parseVariableValue(it.value) }
+                                    val indexVal = parser.parse(
+                                        input = action.indexExpression,
+                                        variables = currentValVars,
+                                        userFunctions = userFuncMap,
+                                        isDegreeMode = isDegreeMode,
+                                        simulation = simulation
+                                    ).getValue()
+                                    val idx = indexVal.toDouble().toInt()
+
+                                    withContext(Dispatchers.Main) {
+                                        val currentWs = simulation.getActiveWorkspace()
+                                        val existingObj = currentWs.objects[action.listName]
+                                        if (existingObj != null && idx in 0 until existingObj.items.size) {
+                                            val mutable = existingObj.items.toMutableList()
+                                            mutable.removeAt(idx)
+                                            val updatedObj = existingObj.copy(items = mutable)
+                                            val updatedObjects = currentWs.objects + (action.listName to updatedObj)
+                                            val updatedWs = currentWs.copy(objects = updatedObjects)
+                                            simulation = simulation.copy(workspaces = simulation.workspaces + (updatedWs.name to updatedWs))
+
+                                            if (currentRule.mayCauseChaining) {
+                                                val dependentRules = activeWorkspace.rules.filter { dependentRule ->
+                                                    dependentRule.isActive &&
+                                                        !dependentRule.isUnconditional &&
+                                                        dependentRule.referencedVariables.any { isPathReferenced(it, action.listName) } &&
+                                                        !queue.contains(dependentRule)
+                                                }
+                                                queue.addAll(dependentRules)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                is RuleAction.ListSet -> {
+                                    val currentValVars = updatedVars.mapValues { parseVariableValue(it.value) }
+                                    val indexVal = parser.parse(
+                                        input = action.indexExpression,
+                                        variables = currentValVars,
+                                        userFunctions = userFuncMap,
+                                        isDegreeMode = isDegreeMode,
+                                        simulation = simulation
+                                    ).getValue()
+                                    val idx = indexVal.toDouble().toInt()
+
+                                    val evaluatedVal = parser.parse(
+                                        input = action.valueExpression,
+                                        variables = currentValVars,
+                                        userFunctions = userFuncMap,
+                                        isDegreeMode = isDegreeMode,
+                                        simulation = simulation
+                                    ).getValue()
+
+                                    withContext(Dispatchers.Main) {
+                                        val currentWs = simulation.getActiveWorkspace()
+                                        val existingObj = currentWs.objects[action.listName] ?: ObjectInstance(
+                                            name = action.listName,
+                                            className = "ArrayList",
+                                            properties = emptyMap(),
+                                            items = emptyList()
+                                        )
+                                        val mutable = existingObj.items.toMutableList()
+                                        if (idx in 0 until mutable.size) {
+                                            mutable[idx] = evaluatedVal
+                                        } else if (idx == mutable.size) {
+                                            mutable.add(evaluatedVal)
+                                        }
+                                        val updatedObj = existingObj.copy(items = mutable)
+                                        val updatedObjects = currentWs.objects + (action.listName to updatedObj)
+                                        val updatedWs = currentWs.copy(objects = updatedObjects)
+                                        simulation = simulation.copy(workspaces = simulation.workspaces + (updatedWs.name to updatedWs))
+
+                                        if (currentRule.mayCauseChaining) {
+                                            val dependentRules = activeWorkspace.rules.filter { dependentRule ->
+                                                dependentRule.isActive &&
+                                                    !dependentRule.isUnconditional &&
+                                                    dependentRule.referencedVariables.any { isPathReferenced(it, action.listName) } &&
+                                                    !queue.contains(dependentRule)
+                                            }
+                                            queue.addAll(dependentRules)
+                                        }
+                                    }
+                                }
+
+                                is RuleAction.ListClear -> {
+                                    withContext(Dispatchers.Main) {
+                                        val currentWs = simulation.getActiveWorkspace()
+                                        val existingObj = currentWs.objects[action.listName]
+                                        if (existingObj != null) {
+                                            val updatedObj = existingObj.copy(items = emptyList())
+                                            val updatedObjects = currentWs.objects + (action.listName to updatedObj)
+                                            val updatedWs = currentWs.copy(objects = updatedObjects)
+                                            simulation = simulation.copy(workspaces = simulation.workspaces + (updatedWs.name to updatedWs))
+
+                                            if (currentRule.mayCauseChaining) {
+                                                val dependentRules = activeWorkspace.rules.filter { dependentRule ->
+                                                    dependentRule.isActive &&
+                                                        !dependentRule.isUnconditional &&
+                                                        dependentRule.referencedVariables.any { isPathReferenced(it, action.listName) } &&
+                                                        !queue.contains(dependentRule)
+                                                }
+                                                queue.addAll(dependentRules)
                                             }
                                         }
                                     }

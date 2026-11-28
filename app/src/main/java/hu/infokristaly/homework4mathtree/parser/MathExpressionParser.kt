@@ -36,6 +36,9 @@ sealed class Token {
     object And : Token()            // and / &&
     object Or : Token()             // or / ||
     object Not : Token()            // not / !
+    object LBracket : Token()       // [
+    object RBracket : Token()       // ]
+    object Contains : Token()       // contains
 }
 
 /**
@@ -87,7 +90,8 @@ class MathExpressionParser {
             "tan", "tg", "tangens", "cot", "ctg", "kotangens",
             "pi", "π", "e",
             "and", "or", "not",
-            "true", "igaz", "false", "hamis"
+            "true", "igaz", "false", "hamis",
+            "contains", "size", "length", "isempty", "first", "last", "indexof"
         )
         return try {
             val tokens = tokenize(trimmed)
@@ -210,6 +214,14 @@ class MathExpressionParser {
                     tokens.add(Token.Comma)
                     i++
                 }
+                c == '[' -> {
+                    tokens.add(Token.LBracket)
+                    i++
+                }
+                c == ']' -> {
+                    tokens.add(Token.RBracket)
+                    i++
+                }
                 c.isDigit() -> {
                     val start = i
                     var hasDot = false
@@ -242,6 +254,7 @@ class MathExpressionParser {
                         "and" -> tokens.add(Token.And)
                         "or" -> tokens.add(Token.Or)
                         "not" -> tokens.add(Token.Not)
+                        "contains" -> tokens.add(Token.Contains)
                         else -> tokens.add(Token.Variable(name))
                     }
                 }
@@ -318,6 +331,11 @@ class MathExpressionParser {
             var node = parseAdditive()
             while (true) {
                 when (peek()) {
+                    is Token.Contains -> {
+                        advance()
+                        val right = parseAdditive()
+                        node = ContainsNode(node, right)
+                    }
                     is Token.LessThan -> {
                         advance()
                         val right = parseAdditive()
@@ -450,7 +468,7 @@ class MathExpressionParser {
             }
         }
 
-        private fun parsePrimary(): ExpressionNode {
+        private fun parseBasePrimary(): ExpressionNode {
             val token = peek()
                 ?: throw IllegalArgumentException("Kifejezés korai vége. Hiányzó operandus!")
 
@@ -544,6 +562,70 @@ class MathExpressionParser {
                                         ?: throw IllegalArgumentException("A kotangens függvényhez meg kell adni egy kifejezést!")
                                     CotNode(arg, isDegreeMode)
                                 }
+                                "size", "length", "hossz", "méret", "meret" -> {
+                                    val arg = argNodes.firstOrNull()
+                                        ?: throw IllegalArgumentException("A méret függvényhez meg kell adni egy listát!")
+                                    NumberNode(arg.getValue().toDouble())
+                                }
+                                "isempty", "ures", "üres" -> {
+                                    val arg = argNodes.firstOrNull()
+                                        ?: throw IllegalArgumentException("Az isEmpty függvényhez meg kell adni egy listát!")
+                                    val v = arg.getValue()
+                                    BooleanNode(v is Value.ListValue && v.elements.isEmpty())
+                                }
+                                "first", "elso", "első" -> {
+                                    val arg = argNodes.firstOrNull()
+                                        ?: throw IllegalArgumentException("A first függvényhez meg kell adni egy listát!")
+                                    val v = arg.getValue()
+                                    if (v is Value.ListValue && v.elements.isNotEmpty()) {
+                                        when (val elem = v.elements.first()) {
+                                            is Value.Number -> NumberNode(elem.value)
+                                            is Value.Bool -> BooleanNode(elem.value)
+                                            is Value.Text -> StringNode(elem.value)
+                                            else -> StringNode(elem.toDisplayString())
+                                        }
+                                    } else {
+                                        StringNode("")
+                                    }
+                                }
+                                "last", "utolso", "utolsó" -> {
+                                    val arg = argNodes.firstOrNull()
+                                        ?: throw IllegalArgumentException("A last függvényhez meg kell adni egy listát!")
+                                    val v = arg.getValue()
+                                    if (v is Value.ListValue && v.elements.isNotEmpty()) {
+                                        when (val elem = v.elements.last()) {
+                                            is Value.Number -> NumberNode(elem.value)
+                                            is Value.Bool -> BooleanNode(elem.value)
+                                            is Value.Text -> StringNode(elem.value)
+                                            else -> StringNode(elem.toDisplayString())
+                                        }
+                                    } else {
+                                        StringNode("")
+                                    }
+                                }
+                                "indexof" -> {
+                                    if (argNodes.size < 2) {
+                                        throw IllegalArgumentException("Az indexOf függvényhez meg kell adni a listát és a keresett elemet!")
+                                    }
+                                    val listVal = argNodes[0].getValue()
+                                    val itemVal = argNodes[1].getValue()
+                                    val idx = if (listVal is Value.ListValue) {
+                                        listVal.elements.indexOfFirst { elem ->
+                                            when {
+                                                elem is Value.Text || itemVal is Value.Text -> elem.toDisplayString() == itemVal.toDisplayString()
+                                                elem is Value.Bool || itemVal is Value.Bool -> elem.toBoolean() == itemVal.toBoolean()
+                                                else -> kotlin.math.abs(elem.toDouble() - itemVal.toDouble()) < 1e-9
+                                            }
+                                        }
+                                    } else -1
+                                    NumberNode(idx.toDouble())
+                                }
+                                "contains" -> {
+                                    if (argNodes.size < 2) {
+                                        throw IllegalArgumentException("A contains függvényhez meg kell adni a listát és a keresett elemet!")
+                                    }
+                                    ContainsNode(argNodes[0], argNodes[1])
+                                }
                                 else -> throw IllegalArgumentException("Ismeretlen függvény: '$varName'")
                             }
                         }
@@ -563,6 +645,20 @@ class MathExpressionParser {
                 }
                 else -> throw IllegalArgumentException("Váratlan szimbólum: $token")
             }
+        }
+
+        private fun parsePrimary(): ExpressionNode {
+            var node = parseBasePrimary()
+            while (peek() is Token.LBracket) {
+                advance() // '['
+                val indexExpr = parseExpression()
+                if (peek() !is Token.RBracket) {
+                    throw IllegalArgumentException("Hiányzó ']' az indexelés végén!")
+                }
+                advance() // ']'
+                node = IndexAccessNode(node, indexExpr)
+            }
+            return node
         }
 
         private fun resolveUserFunction(funcName: String): UserFunction? {
@@ -601,8 +697,13 @@ class MathExpressionParser {
                 return valFromMap
             }
 
+            val currentWs = simulation?.getActiveWorkspace() ?: Workspace("Fő_Munkaterület")
+            val obj = currentWs.objects[varName] ?: currentWs.objects[varName.lowercase()]
+            if (obj != null && (obj.className.equals("ArrayList", ignoreCase = true) || obj.className.equals("List", ignoreCase = true))) {
+                return Value.ListValue(obj.items.toMutableList())
+            }
+
             if (varName.contains(".")) {
-                val currentWs = simulation?.getActiveWorkspace() ?: Workspace("Fő_Munkaterület")
                 val resolvedDotVal = resolveObjectPropertyPath(varName, currentWs, simulation)
                 if (resolvedDotVal != null) {
                     return resolvedDotVal
@@ -651,6 +752,16 @@ fun resolveObjectPropertyPath(
     while (partIdx < parts.size) {
         val obj = currentObj ?: return null
         val propName = parts[partIdx]
+
+        if (obj.className.equals("ArrayList", ignoreCase = true) || obj.className.equals("List", ignoreCase = true)) {
+            when (propName.lowercase()) {
+                "size", "length", "hossz", "méret", "meret" -> return Value.Number(obj.items.size.toDouble())
+                "isempty", "ures", "üres" -> return Value.Bool(obj.items.isEmpty())
+                "first", "elso", "első" -> return obj.items.firstOrNull() ?: Value.Text("")
+                "last", "utolso", "utolsó" -> return obj.items.lastOrNull() ?: Value.Text("")
+            }
+        }
+
         val propValueAny = obj.properties[propName] ?: return null
 
         if (partIdx == parts.size - 1) {
