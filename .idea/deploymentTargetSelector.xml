@@ -37,11 +37,11 @@
       </SelectionState>
       <SelectionState runConfigName="main">
         <option name="selectionMode" value="DROPDOWN" />
-        <DropdownSelection timestamp="2026-10-19T17:03:03.321278894Z">
+        <DropdownSelection timestamp="2026-11-28T20:15:05.749749Z">
           <Target type="DEFAULT_BOOT">
-            <handle>
-              <DeviceId pluginId="Wireless" identifier="serviceName=adb-HA2GL61H-jIAc9u" />
-            </handle>
+            <template>
+              <DeviceId pluginId="FirebaseDirectAccess" type="TEMPLATE" identifier="model_id=a15xtfn/36" />
+            </template>
           </Target>
         </DropdownSelection>
         <DialogSelection />
