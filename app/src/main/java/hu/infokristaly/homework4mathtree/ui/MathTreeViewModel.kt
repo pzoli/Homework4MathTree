@@ -228,7 +228,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
             subClassDef?.properties?.forEach { (sName, sType) ->
                 subProps[sName] = createTypedPropertyValue(sType, "")
             }
-            val varObj = ObjectInstance(name = varName, className = typeName, properties = subProps)
+            val varObj = ObjectInstance(name = varName, className = typeName, properties = subProps.toMap())
             val updatedObjects = activeWorkspace.objects + (varName to varObj)
             currentWs = currentWs.copy(objects = updatedObjects)
         }
@@ -246,7 +246,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
             subClassDef?.properties?.forEach { (sName, sType) ->
                 subProps[sName] = createTypedPropertyValue(sType, "")
             }
-            val varObj = ObjectInstance(name = varName, className = typeName, properties = subProps)
+            val varObj = ObjectInstance(name = varName, className = typeName, properties = subProps.toMap())
             val updatedObjects = activeWorkspace.objects + (varName to varObj)
             currentWs = currentWs.copy(objects = updatedObjects)
         }
@@ -468,7 +468,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         val embeddedSubObj = ObjectInstance(
             name = subObjName,
             className = targetClassName,
-            properties = subObjProps
+            properties = subObjProps.toMap()
         )
 
         val pathSegments = parentPath.split(".")
@@ -748,7 +748,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                             val newObj = ObjectInstance(
                                                 name = newObjName,
                                                 className = if (isArrayList) "ArrayList" else targetClass,
-                                                properties = subProps,
+                                                properties = subProps.toMap(),
                                                 items = emptyList()
                                             )
 
@@ -1018,7 +1018,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                     ruleResults = resultsMap.toMap()
                     val latestWs = simulation.getActiveWorkspace()
                     if (updatedVars != latestWs.variables) {
-                        val updatedWs = latestWs.copy(variables = updatedVars)
+                        val updatedWs = latestWs.copy(variables = updatedVars.toMap())
                         val updatedWorkspaces = simulation.workspaces + (updatedWs.name to updatedWs)
                         simulation = simulation.copy(workspaces = updatedWorkspaces)
                     }
@@ -1098,7 +1098,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         }
 
         if (changed) {
-            val newWs = currentWs.copy(variables = updatedVars)
+            val newWs = currentWs.copy(variables = updatedVars.toMap())
             val updatedWorkspaces = simulation.workspaces + (newWs.name to newWs)
             simulation = simulation.copy(workspaces = updatedWorkspaces)
         }

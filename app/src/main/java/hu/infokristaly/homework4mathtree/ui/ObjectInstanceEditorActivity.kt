@@ -271,7 +271,7 @@ fun ObjectInstanceEditorScreen(
                     val createdSubObj = ObjectInstance(
                         name = "${pPath.replace(".", "_")}_$pName",
                         className = targetClass,
-                        properties = subProps
+                        properties = subProps.toMap()
                     )
 
                     val pathSegments = pPath.split(".")

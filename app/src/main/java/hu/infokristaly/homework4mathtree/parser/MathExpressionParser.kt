@@ -700,7 +700,7 @@ class MathExpressionParser {
             val currentWs = simulation?.getActiveWorkspace() ?: Workspace("Fő_Munkaterület")
             val obj = currentWs.objects[varName] ?: currentWs.objects[varName.lowercase()]
             if (obj != null && (obj.className.equals("ArrayList", ignoreCase = true) || obj.className.equals("List", ignoreCase = true))) {
-                return Value.ListValue(obj.items.toMutableList())
+                return Value.ListValue(obj.items.toList())
             }
 
             if (varName.contains(".")) {
@@ -852,7 +852,7 @@ private fun updateNestedObjectProperty(
                     ObjectInstance(
                         name = "${obj.name}_$propName",
                         className = propType,
-                        properties = subProps
+                        properties = subProps.toMap()
                     )
                 }
             }
@@ -928,7 +928,7 @@ private fun updateNestedObjectObject(
                     ObjectInstance(
                         name = "${obj.name}_$propName",
                         className = propType,
-                        properties = subProps
+                        properties = subProps.toMap()
                     )
                 }
             }

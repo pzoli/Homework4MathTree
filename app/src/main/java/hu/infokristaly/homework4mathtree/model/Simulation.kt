@@ -26,7 +26,7 @@ data class ClassDef(
             (map["properties"] as? Map<String, Any?>)?.forEach { (k, v) ->
                 props[k] = v?.toString() ?: "StringNode"
             }
-            return ClassDef(name, props)
+            return ClassDef(name, props.toMap())
         }
     }
 }
@@ -81,7 +81,7 @@ data class ObjectInstance(
                     itemsList.add(parseVariableValue(itemAny.toString()))
                 }
             }
-            return ObjectInstance(name, className, props, itemsList)
+            return ObjectInstance(name, className, props.toMap(), itemsList.toList())
         }
     }
 }
@@ -196,7 +196,7 @@ fun getPropertyValueAsValue(propValue: Any?): Value {
     return when (propValue) {
         is ObjectInstance -> {
             if (propValue.className.equals("ArrayList", ignoreCase = true) || propValue.className.equals("List", ignoreCase = true)) {
-                Value.ListValue(propValue.items.toMutableList())
+                Value.ListValue(propValue.items.toList())
             } else {
                 Value.Text(propValue.name)
             }
@@ -423,7 +423,7 @@ data class Rule(
                 name = map["name"]?.toString() ?: "Szabály",
                 label = map["label"]?.toString() ?: "Alapértelmezett",
                 conditionExpression = cond,
-                actions = actionsList,
+                actions = actionsList.toList(),
                 isUnconditional = map["isUnconditional"] as? Boolean ?: false,
                 mayCauseChaining = map["mayCauseChaining"] as? Boolean ?: true,
                 referencedVariables = refVars,
@@ -937,7 +937,7 @@ data class Workspace(
                 objectsMap[obj.name] = obj
             }
 
-            return Workspace(name, varsMap, varTypesMap, funcsList, rulesList, timersList, classDefsMap, objectsMap)
+            return Workspace(name, varsMap.toMap(), varTypesMap.toMap(), funcsList.toList(), rulesList.toList(), timersList.toList(), classDefsMap.toMap(), objectsMap.toMap())
         }
     }
 }
@@ -1094,7 +1094,7 @@ data class Simulation(
 
             val finalActiveName = if (wsMap.containsKey(activeName)) activeName else wsMap.keys.first()
 
-            return Simulation(activeWorkspaceName = finalActiveName, workspaces = wsMap)
+            return Simulation(activeWorkspaceName = finalActiveName, workspaces = wsMap.toMap())
         }
     }
 }

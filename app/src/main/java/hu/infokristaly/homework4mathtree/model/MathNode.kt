@@ -11,7 +11,7 @@ sealed class Value : java.io.Serializable {
     data class Number(val value: Double) : Value()
     data class Text(val value: String) : Value()
     data class Bool(val value: Boolean) : Value()
-    data class ListValue(val elements: MutableList<Value> = mutableListOf()) : Value()
+    data class ListValue(val elements: List<Value> = emptyList()) : Value()
 
     fun toDouble(): Double = when (this) {
         is Number -> value
