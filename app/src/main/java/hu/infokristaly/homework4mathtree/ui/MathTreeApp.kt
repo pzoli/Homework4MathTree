@@ -219,6 +219,33 @@ fun MathTreeApp(
         }
     }
 
+    // ListDetailActivity indító (Lista elemeinek kibontott megjelenítése/szerkesztése)
+    val listDetailLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val data = result.data ?: return@rememberLauncherForActivityResult
+            val listObject = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                data.getSerializableExtra(ListDetailActivity.EXTRA_LIST_OBJECT, ObjectInstance::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                data.getSerializableExtra(ListDetailActivity.EXTRA_LIST_OBJECT) as? ObjectInstance
+            }
+            val updatedObjectsList = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                data.getSerializableExtra(ListDetailActivity.EXTRA_OBJECTS_LIST, ArrayList::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                data.getSerializableExtra(ListDetailActivity.EXTRA_OBJECTS_LIST) as? ArrayList<*>
+            }
+            if (listObject != null) {
+                viewModel.addOrUpdateObject(listObject)
+            }
+            updatedObjectsList?.filterIsInstance<ObjectInstance>()?.forEach { obj ->
+                viewModel.addOrUpdateObject(obj)
+            }
+        }
+    }
+
     // Munkaterület hozzáadása dialog
     var showAddWsDialog by rememberSaveable { mutableStateOf(false) }
     var newWsNameInput by rememberSaveable { mutableStateOf("") }
@@ -681,20 +708,41 @@ fun MathTreeApp(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
-                        TextButton(
-                            onClick = {
-                                val defaultClass = classDefsList.keys.firstOrNull() ?: "Alma"
-                                ObjectInstanceEditorActivity.launch(
-                                    context = context,
-                                    launcher = objectInstanceEditorLauncher,
-                                    defaultName = "újObjektum",
-                                    defaultClassName = defaultClass,
-                                    classDefs = classDefsList.values.toList(),
-                                    objects = objectsList.values.toList()
-                                )
-                            }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text("+ Új Objektum", fontWeight = FontWeight.Bold)
+                            TextButton(
+                                onClick = {
+                                    val newListObj = ObjectInstance(
+                                        name = "lista${objectsList.size + 1}",
+                                        className = "ArrayList"
+                                    )
+                                    ListDetailActivity.launch(
+                                        context = context,
+                                        launcher = listDetailLauncher,
+                                        listObject = newListObj,
+                                        classDefs = classDefsList.values.toList(),
+                                        objects = objectsList.values.toList()
+                                    )
+                                }
+                            ) {
+                                Text("📋 + Új Lista", fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(
+                                onClick = {
+                                    val defaultClass = classDefsList.keys.firstOrNull() ?: "Alma"
+                                    ObjectInstanceEditorActivity.launch(
+                                        context = context,
+                                        launcher = objectInstanceEditorLauncher,
+                                        defaultName = "újObjektum",
+                                        defaultClassName = defaultClass,
+                                        classDefs = classDefsList.values.toList(),
+                                        objects = objectsList.values.toList()
+                                    )
+                                }
+                            ) {
+                                Text("+ Új Objektum", fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
 
@@ -736,6 +784,21 @@ fun MathTreeApp(
                                         }
 
                                         Row {
+                                            if (obj.className.equals("ArrayList", ignoreCase = true) || obj.className.equals("List", ignoreCase = true)) {
+                                                IconButton(
+                                                    onClick = {
+                                                        ListDetailActivity.launch(
+                                                            context = context,
+                                                            launcher = listDetailLauncher,
+                                                            listObject = obj,
+                                                            classDefs = classDefsList.values.toList(),
+                                                            objects = objectsList.values.toList()
+                                                        )
+                                                    }
+                                                ) {
+                                                    Text("📋", fontSize = 16.sp)
+                                                }
+                                            }
                                             IconButton(
                                                 onClick = {
                                                     ObjectInstanceEditorActivity.launch(
@@ -759,12 +822,33 @@ fun MathTreeApp(
                                     }
 
                                     if (obj.className.equals("ArrayList", ignoreCase = true) || obj.className.equals("List", ignoreCase = true)) {
-                                        Text(
-                                            text = if (obj.items.isEmpty()) "Lista üres []" else "Elemek (${obj.items.size}): [${obj.items.joinToString(", ") { it.toDisplayString() }}]",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = if (obj.items.isEmpty()) "Lista üres []" else "Elemek (${obj.items.size}): [${obj.items.joinToString(", ") { it.toDisplayString() }}]",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Button(
+                                                onClick = {
+                                                    ListDetailActivity.launch(
+                                                        context = context,
+                                                        launcher = listDetailLauncher,
+                                                        listObject = obj,
+                                                        classDefs = classDefsList.values.toList(),
+                                                        objects = objectsList.values.toList()
+                                                    )
+                                                },
+                                                modifier = Modifier.padding(start = 8.dp)
+                                            ) {
+                                                Text("📋 Lista Kibontása", fontSize = 12.sp)
+                                            }
+                                        }
                                     }
 
                                     // REKURZÍV FELÜLETI SZERKESZTŐ AZ OBJEKTUM KÁRTYÁN
