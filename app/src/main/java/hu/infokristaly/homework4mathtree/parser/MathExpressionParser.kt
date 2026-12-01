@@ -38,6 +38,7 @@ sealed class Token {
     object Not : Token()            // not / !
     object LBracket : Token()       // [
     object RBracket : Token()       // ]
+    object Dot : Token()            // .
     object Contains : Token()       // contains
 }
 
@@ -100,10 +101,34 @@ class MathExpressionParser {
                 ws.functions.forEach { f -> funcNames.add(f.name.lowercase()) }
             }
 
-            tokens.filterIsInstance<Token.Variable>()
-                .map { it.name }
-                .filterNot { funcNames.contains(it.lowercase()) || builtInNames.contains(it.lowercase()) }
-                .distinct()
+            val objectNames = mutableSetOf<String>()
+            val classNames = mutableSetOf<String>()
+            simulation?.workspaces?.values?.forEach { ws ->
+                ws.objects.keys.forEach { objectNames.add(it.lowercase()) }
+                ws.classDefs.keys.forEach { classNames.add(it.lowercase()) }
+            }
+
+            val result = mutableListOf<String>()
+            for (idx in tokens.indices) {
+                val token = tokens[idx]
+                if (token is Token.Variable) {
+                    val name = token.name
+                    val lowerName = name.lowercase()
+
+                    if (funcNames.contains(lowerName) || builtInNames.contains(lowerName) || name.contains(".")) {
+                        continue
+                    }
+                    if (idx > 0 && tokens[idx - 1] is Token.Dot) {
+                        continue
+                    }
+                    if (objectNames.contains(lowerName) || classNames.contains(lowerName)) {
+                        continue
+                    }
+
+                    result.add(name)
+                }
+            }
+            result.distinct()
         } catch (_: Exception) {
             emptyList()
         }
@@ -220,6 +245,10 @@ class MathExpressionParser {
                 }
                 c == ']' -> {
                     tokens.add(Token.RBracket)
+                    i++
+                }
+                c == '.' && (i + 1 >= len || !input[i + 1].isDigit()) -> {
+                    tokens.add(Token.Dot)
                     i++
                 }
                 c.isDigit() -> {
@@ -649,14 +678,26 @@ class MathExpressionParser {
 
         private fun parsePrimary(): ExpressionNode {
             var node = parseBasePrimary()
-            while (peek() is Token.LBracket) {
-                advance() // '['
-                val indexExpr = parseExpression()
-                if (peek() !is Token.RBracket) {
-                    throw IllegalArgumentException("Hiányzó ']' az indexelés végén!")
+            while (peek() is Token.LBracket || peek() is Token.Dot) {
+                if (peek() is Token.LBracket) {
+                    advance() // '['
+                    val indexExpr = parseExpression()
+                    if (peek() !is Token.RBracket) {
+                        throw IllegalArgumentException("Hiányzó ']' az indexelés végén!")
+                    }
+                    advance() // ']'
+                    node = IndexAccessNode(node, indexExpr)
+                } else if (peek() is Token.Dot) {
+                    advance() // '.'
+                    val propToken = peek()
+                    if (propToken !is Token.Variable) {
+                        throw IllegalArgumentException("Várt tulajdonságnév a '.' után!")
+                    }
+                    advance()
+                    val propName = propToken.name
+                    val currentWs = simulation?.getActiveWorkspace() ?: Workspace("Fő_Munkaterület")
+                    node = PropertyAccessNode(node, propName, currentWs, simulation)
                 }
-                advance() // ']'
-                node = IndexAccessNode(node, indexExpr)
             }
             return node
         }

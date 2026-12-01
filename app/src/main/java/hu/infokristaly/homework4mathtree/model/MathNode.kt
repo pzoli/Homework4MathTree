@@ -388,6 +388,43 @@ class IndexAccessNode(
 }
 
 /**
+ * Objektum tulajdonság elérése egy kifejezés kimenetén (pl. kosar[i].szin vagy kosar[obj.index].suly).
+ */
+class PropertyAccessNode(
+    val target: ExpressionNode,
+    val propertyName: String,
+    val currentWorkspace: Workspace? = null,
+    val simulation: Simulation? = null
+) : ExpressionNode() {
+    override val symbol: String get() = "${target.symbol}.$propertyName"
+    override val description: String get() = "Tulajdonság elérése ($symbol)"
+
+    override fun getValue(): Value {
+        val targetVal = target.getValue()
+        val targetStr = targetVal.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
+
+        if (targetVal is Value.ListValue) {
+            when (propertyName.lowercase()) {
+                "size", "length", "hossz", "méret", "meret" -> return Value.Number(targetVal.elements.size.toDouble())
+                "isempty", "ures", "üres" -> return Value.Bool(targetVal.elements.isEmpty())
+                "first", "elso", "első" -> return targetVal.elements.firstOrNull() ?: Value.Text("")
+                "last", "utolso", "utolsó" -> return targetVal.elements.lastOrNull() ?: Value.Text("")
+            }
+        }
+
+        val ws = currentWorkspace ?: simulation?.getActiveWorkspace()
+        if (ws != null) {
+            val resolvedVal = hu.infokristaly.homework4mathtree.parser.resolveObjectPropertyPath("$targetStr.$propertyName", ws, simulation)
+            if (resolvedVal != null) {
+                return resolvedVal
+            }
+        }
+
+        return Value.Text("$targetStr.$propertyName")
+    }
+}
+
+/**
  * Lista elem-tartalmazás vizsgálat (contains operátor).
  * Pl. kosar contains "alma", szamok contains x
  */

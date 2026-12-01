@@ -295,7 +295,8 @@ sealed class RuleAction : java.io.Serializable {
     data class ListSet(
         val listName: String,
         val indexExpression: String,
-        val valueExpression: String
+        val valueExpression: String,
+        val propertyPath: String? = null
     ) : RuleAction()
 
     data class ListClear(
@@ -312,7 +313,7 @@ sealed class RuleAction : java.io.Serializable {
             is ListInsert -> "insert $valueExpression into $listName at $indexExpression"
             is ListRemove -> "remove $valueExpression from $listName"
             is ListRemoveAt -> "remove at $indexExpression from $listName"
-            is ListSet -> "set $listName[$indexExpression] = $valueExpression"
+            is ListSet -> if (propertyPath != null) "set $listName[$indexExpression].$propertyPath = $valueExpression" else "set $listName[$indexExpression] = $valueExpression"
             is ListClear -> "clear $listName"
         }
     }
@@ -443,7 +444,7 @@ private fun actionToJson(action: RuleAction): String {
         is RuleAction.ListInsert -> "{\"type\":\"ListInsert\",\"listName\":\"${escapeJson(action.listName)}\",\"indexExpression\":\"${escapeJson(action.indexExpression)}\",\"valueExpression\":\"${escapeJson(action.valueExpression)}\"}"
         is RuleAction.ListRemove -> "{\"type\":\"ListRemove\",\"listName\":\"${escapeJson(action.listName)}\",\"valueExpression\":\"${escapeJson(action.valueExpression)}\"}"
         is RuleAction.ListRemoveAt -> "{\"type\":\"ListRemoveAt\",\"listName\":\"${escapeJson(action.listName)}\",\"indexExpression\":\"${escapeJson(action.indexExpression)}\"}"
-        is RuleAction.ListSet -> "{\"type\":\"ListSet\",\"listName\":\"${escapeJson(action.listName)}\",\"indexExpression\":\"${escapeJson(action.indexExpression)}\",\"valueExpression\":\"${escapeJson(action.valueExpression)}\"}"
+        is RuleAction.ListSet -> "{\"type\":\"ListSet\",\"listName\":\"${escapeJson(action.listName)}\",\"indexExpression\":\"${escapeJson(action.indexExpression)}\",\"valueExpression\":\"${escapeJson(action.valueExpression)}\",\"propertyPath\":${if (action.propertyPath != null) "\"${escapeJson(action.propertyPath)}\"" else "null"}}"
         is RuleAction.ListClear -> "{\"type\":\"ListClear\",\"listName\":\"${escapeJson(action.listName)}\"}"
     }
 }
@@ -495,7 +496,8 @@ private fun parseRuleActionFromMap(map: Map<String, Any?>): RuleAction? {
             val lName = map["listName"]?.toString() ?: ""
             val idxExpr = map["indexExpression"]?.toString() ?: "0"
             val vExpr = map["valueExpression"]?.toString() ?: ""
-            RuleAction.ListSet(lName, idxExpr, vExpr)
+            val pPath = map["propertyPath"]?.toString()
+            RuleAction.ListSet(lName, idxExpr, vExpr, pPath)
         }
         "ListClear" -> {
             val lName = map["listName"]?.toString() ?: ""
@@ -777,19 +779,21 @@ object RuleParser {
             }
         }
 
-        // 10. "set <lista>[<indexKifejezés>] = <kifejezés>"
+        // 10. "set <lista>[<indexKifejezés>].<prop> = <kifejezés>"
         if (lower.startsWith("set ")) {
             val eqIndex = rest.indexOf('=')
             if (eqIndex != -1) {
                 val targetPart = rest.substring(4, eqIndex).trim()
                 val valExpr = rest.substring(eqIndex + 1).trim()
                 val bracketOpen = targetPart.indexOf('[')
-                val bracketClose = targetPart.lastIndexOf(']')
+                val bracketClose = targetPart.indexOf(']', bracketOpen)
                 if (bracketOpen != -1 && bracketClose > bracketOpen) {
                     val listName = targetPart.substring(0, bracketOpen).trim()
                     val indexExpr = targetPart.substring(bracketOpen + 1, bracketClose).trim()
+                    val afterBracket = targetPart.substring(bracketClose + 1).trim()
+                    val propPath = if (afterBracket.startsWith(".")) afterBracket.substring(1).trim() else null
                     if (listName.isNotEmpty() && indexExpr.isNotEmpty() && valExpr.isNotEmpty()) {
-                        return RuleAction.ListSet(listName, indexExpr, valExpr)
+                        return RuleAction.ListSet(listName, indexExpr, valExpr, propPath)
                     }
                 }
             }
@@ -818,14 +822,16 @@ object RuleParser {
             throw IllegalArgumentException("Hiányzó érték kifejezés az '=' után!")
         }
 
-        // Ha a cél egy indexelt listaelem: lista[i] = valExpr
+        // Ha a cél egy indexelt listaelem: lista[i] = valExpr vagy lista[i].szin = valExpr
         val bracketOpen = targetVar.indexOf('[')
-        val bracketClose = targetVar.lastIndexOf(']')
+        val bracketClose = targetVar.indexOf(']', bracketOpen)
         if (bracketOpen != -1 && bracketClose > bracketOpen) {
             val listName = targetVar.substring(0, bracketOpen).trim()
             val indexExpr = targetVar.substring(bracketOpen + 1, bracketClose).trim()
+            val afterBracket = targetVar.substring(bracketClose + 1).trim()
+            val propPath = if (afterBracket.startsWith(".")) afterBracket.substring(1).trim() else null
             if (listName.isNotEmpty() && indexExpr.isNotEmpty()) {
-                return RuleAction.ListSet(listName, indexExpr, valExpr)
+                return RuleAction.ListSet(listName, indexExpr, valExpr, propPath)
             }
         }
 

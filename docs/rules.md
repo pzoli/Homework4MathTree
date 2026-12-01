@@ -151,6 +151,12 @@ if kosar[i] == "alma" then set kosar[i] = "pirosAlma"
 if kosar[i + 1] == "körte" then conclude that kovetkezoKorte = true
 if szamok[idx * 2] > 100 then invoke NagySzam rules
 if kosar[kosar.size - 1] == "szilva" then conclude that utolsoSzilva = true
+
+// 4. Listában tárolt objektum tulajdonságára való hivatkozás (index: konstans, változó, kifejezés, vagy objektum tulajdonsága!)
+if kosar[0].szin == "piros" then invoke PirosAlma rules
+if kosar[i].szin == "zold" then set kosar[i].szin = "erettZold"
+if kosar[alma1.idx].szin == "piros" then conclude that kosar[alma1.idx].szin = "sarga"
+if kosar[alma1.idx + 1].suly > 150 then set kosar[alma1.idx + 1].erett = true
 ```
 
 #### B) Lista mérete, hossza és üressége:
@@ -314,10 +320,12 @@ if idx < kosar.size then insert (x + 1) into list szamok at idx + 1
 ```
 
 #### C) Elem felülírása adott indexen (`set [...] = ...` vagy `conclude that [...] = ...`)
-**Az index tetszőleges kifejezés és változóhivatkozás is lehet!**
+**Az index tetszőleges kifejezés, változóhivatkozás vagy objektum tulajdonság is lehet! Listában tárolt objektum tulajdonsága is módosítható!**
 ```text
 set <listaNév>[<indexKifejezés>] = <kifejezés>
+set <listaNév>[<indexKifejezés>].<tulajdonságNév> = <kifejezés>
 conclude that <listaNév>[<indexKifejezés>] = <kifejezés>
+conclude that <listaNév>[<indexKifejezés>].<tulajdonságNév> = <kifejezés>
 ```
 *Példák:*
 ```text
@@ -326,6 +334,12 @@ if kosar.size > 0 then set kosar[0] = "szilva"
 
 // MÓDOSÍTÁS VÁLTOZÓ INDEXELÉSSEL (a kosár 'i'-edik elemének felülírása)
 if kosar[i] == "alma" then set kosar[i] = "pirosAlma"
+
+// Listában lévő objektum tulajdonságának módosítása változó indexeléssel
+if kosar[i].szin == "zold" then set kosar[i].szin = "erettZold"
+
+// Listában lévő objektum tulajdonságának módosítása objektum tulajdonsága általi indexeléssel
+if kosar[alma1.idx].szin == "piros" then conclude that kosar[alma1.idx].szin = "sarga"
 
 // Módosítás számított indexkifejezéssel conclude that szintaxissal
 if idx > 0 then conclude that szamok[idx + 1] = x * 10

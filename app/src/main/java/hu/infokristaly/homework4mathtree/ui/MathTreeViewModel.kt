@@ -959,21 +959,42 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                             items = emptyList()
                                         )
                                         val mutable = existingObj.items.toMutableList()
-                                        if (idx in 0 until mutable.size) {
-                                            mutable[idx] = evaluatedVal
-                                        } else if (idx == mutable.size) {
-                                            mutable.add(evaluatedVal)
+
+                                        if (action.propertyPath.isNullOrEmpty()) {
+                                            if (idx in 0 until mutable.size) {
+                                                mutable[idx] = evaluatedVal
+                                            } else if (idx == mutable.size) {
+                                                mutable.add(evaluatedVal)
+                                            }
+                                            val updatedObj = existingObj.copy(items = mutable)
+                                            val updatedObjects = currentWs.objects + (action.listName to updatedObj)
+                                            val updatedWs = currentWs.copy(objects = updatedObjects)
+                                            simulation = simulation.copy(workspaces = simulation.workspaces + (updatedWs.name to updatedWs))
+                                        } else {
+                                            if (idx in 0 until mutable.size) {
+                                                val itemVal = mutable[idx]
+                                                val itemObjName = itemVal.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
+                                                val targetObj = currentWs.objects[itemObjName]
+                                                if (targetObj != null) {
+                                                    val fullPath = "$itemObjName.${action.propertyPath}"
+                                                    val valStr = evaluatedVal.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
+                                                    val updatedSim = updateObjectPropertyPath(
+                                                        path = fullPath,
+                                                        newValueStr = valStr,
+                                                        currentWorkspace = currentWs,
+                                                        simulation = simulation
+                                                    )
+                                                    simulation = updatedSim
+                                                }
+                                            }
                                         }
-                                        val updatedObj = existingObj.copy(items = mutable)
-                                        val updatedObjects = currentWs.objects + (action.listName to updatedObj)
-                                        val updatedWs = currentWs.copy(objects = updatedObjects)
-                                        simulation = simulation.copy(workspaces = simulation.workspaces + (updatedWs.name to updatedWs))
 
                                         if (currentRule.mayCauseChaining) {
                                             val dependentRules = activeWorkspace.rules.filter { dependentRule ->
                                                 dependentRule.isActive &&
                                                     !dependentRule.isUnconditional &&
-                                                    dependentRule.referencedVariables.any { isPathReferenced(it, action.listName) } &&
+                                                    (dependentRule.referencedVariables.any { isPathReferenced(it, action.listName) } ||
+                                                     dependentRule.referencedVariables.any { action.propertyPath != null && isPathReferenced(it, action.propertyPath) }) &&
                                                     !queue.contains(dependentRule)
                                             }
                                             queue.addAll(dependentRules)
@@ -1081,6 +1102,14 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         val updatedVars = currentWs.variables.toMutableMap()
         var changed = false
 
+        val keysToRemove = updatedVars.keys.filter { varName ->
+            currentWs.objects.containsKey(varName) || currentWs.classDefs.containsKey(varName)
+        }
+        if (keysToRemove.isNotEmpty()) {
+            keysToRemove.forEach { updatedVars.remove(it) }
+            changed = true
+        }
+
         currentWs.rules.forEach { rule ->
             val detectedCondVars = parser.extractVariables(rule.conditionExpression, userFuncMap, simulation)
             val detectedValVars = if (rule.valueExpression.isNotEmpty()) {
@@ -1090,7 +1119,11 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
             }
 
             (detectedCondVars + detectedValVars).distinct().forEach { varName ->
-                if (!updatedVars.containsKey(varName) && !varName.contains(".")) {
+                if (!updatedVars.containsKey(varName) &&
+                    !varName.contains(".") &&
+                    !currentWs.objects.containsKey(varName) &&
+                    !currentWs.classDefs.containsKey(varName)
+                ) {
                     updatedVars[varName] = "1"
                     changed = true
                 }

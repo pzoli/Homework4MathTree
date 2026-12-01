@@ -734,5 +734,99 @@ class MathParserTest {
 
         assertEquals(ruleText, rule.toRuleText())
     }
+
+    @Test
+    fun testListItemObjectPropertyAccessAndModification() {
+        val sim = Simulation()
+
+        // Definiálunk két alma objektumot: alma1, alma2
+        val alma1 = ObjectInstance(
+            name = "alma1",
+            className = "Alma",
+            properties = mapOf("szin" to Value.Text("piros"), "suly" to Value.Number(150.0), "idx" to Value.Number(0.0))
+        )
+        val alma2 = ObjectInstance(
+            name = "alma2",
+            className = "Alma",
+            properties = mapOf("szin" to Value.Text("zold"), "suly" to Value.Number(200.0), "idx" to Value.Number(1.0))
+        )
+        val kosarObj = ObjectInstance(
+            name = "kosar",
+            className = "ArrayList",
+            properties = emptyMap(),
+            items = listOf(Value.Text("alma1"), Value.Text("alma2"))
+        )
+
+        val activeWs = sim.getActiveWorkspace()
+        val updatedObjects = activeWs.objects + mapOf(
+            "alma1" to alma1,
+            "alma2" to alma2,
+            "kosar" to kosarObj
+        )
+        val updatedWs = activeWs.copy(objects = updatedObjects)
+        val updatedSim = sim.copy(workspaces = sim.workspaces + (activeWs.name to updatedWs))
+
+        // A) Feltétel rész: Lista objektum tulajdonság kiértékelése
+        // A.1. Konstans szám indexelés: kosar[0].szin
+        val exprConst = parser.parse("kosar[0].szin", simulation = updatedSim)
+        assertEquals("piros", exprConst.getValue().toDisplayString())
+
+        // A.2. Változó indexelés: kosar[i].szin (ahol i = 1)
+        val varsI1 = mapOf("i" to Value.Number(1.0))
+        val exprVarI = parser.parse("kosar[i].szin", variables = varsI1, simulation = updatedSim)
+        assertEquals("zold", exprVarI.getValue().toDisplayString())
+
+        // A.3. Objektum tulajdonság indexelés: kosar[alma1.idx].szin
+        val exprObjIdx = parser.parse("kosar[alma1.idx].szin", simulation = updatedSim)
+        assertEquals("piros", exprObjIdx.getValue().toDisplayString())
+
+        // A.4. Kifejezés indexelés: kosar[alma1.idx + 1].suly
+        val exprExprIdx = parser.parse("kosar[alma1.idx + 1].suly", simulation = updatedSim)
+        assertEquals(200.0, exprExprIdx.getValue().toDouble(), 0.001)
+
+        // B) Következmény (akció) rész: Szabály elemzése (RuleParser)
+        val ruleText = "if kosar[i].szin == \"zold\" then set kosar[i].szin = \"erettZold\""
+        val rule = RuleParser.parseRuleText("Rule List Prop Mod", ruleText)
+
+        assertEquals("kosar[i].szin == \"zold\"", rule.conditionExpression)
+        assertTrue(rule.actions[0] is RuleAction.ListSet)
+        val listSetAction = rule.actions[0] as RuleAction.ListSet
+        assertEquals("kosar", listSetAction.listName)
+        assertEquals("i", listSetAction.indexExpression)
+        assertEquals("\"erettZold\"", listSetAction.valueExpression)
+        assertEquals("szin", listSetAction.propertyPath)
+        assertEquals(ruleText, rule.toRuleText())
+
+        // C) Következmény objektum tulajdonság indexeléssel
+        val ruleTextObjIdx = "if kosar[alma1.idx].szin == \"piros\" then conclude that kosar[alma1.idx].szin = \"sarga\""
+        val ruleObjIdx = RuleParser.parseRuleText("Rule Obj Idx", ruleTextObjIdx)
+        assertTrue(ruleObjIdx.actions[0] is RuleAction.ListSet)
+        val listSetAction2 = ruleObjIdx.actions[0] as RuleAction.ListSet
+        assertEquals("kosar", listSetAction2.listName)
+        assertEquals("alma1.idx", listSetAction2.indexExpression)
+        assertEquals("\"sarga\"", listSetAction2.valueExpression)
+        assertEquals("szin", listSetAction2.propertyPath)
+    }
+
+    @Test
+    fun testExtractVariablesExcludesObjectsAndProperties() {
+        val sim = Simulation()
+        val kosarObj = ObjectInstance(
+            name = "kosár",
+            className = "ArrayList",
+            properties = emptyMap(),
+            items = listOf(Value.Text("alma1"))
+        )
+        val activeWs = sim.getActiveWorkspace()
+        val updatedWs = activeWs.copy(objects = activeWs.objects + ("kosár" to kosarObj))
+        val updatedSim = sim.copy(workspaces = sim.workspaces + (activeWs.name to updatedWs))
+
+        val condExpr = "!kosár.isEmpty and kosár[0].szín == \"zöld\""
+        val vars = parser.extractVariables(condExpr, simulation = updatedSim)
+
+        assertFalse(vars.contains("kosár"))
+        assertFalse(vars.contains("szín"))
+        assertFalse(vars.contains("isEmpty"))
+    }
 }
 
