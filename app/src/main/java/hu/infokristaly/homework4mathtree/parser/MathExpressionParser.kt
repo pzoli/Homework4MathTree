@@ -81,6 +81,8 @@ class MathExpressionParser {
     fun extractVariables(
         input: String,
         userFunctions: Map<String, UserFunction> = emptyMap(),
+        knownObjects: List<String> = emptyList(),
+        knownClasses: List<String> = emptyList(),
         simulation: Simulation? = null
     ): List<String> {
         val trimmed = input.trim()
@@ -101,8 +103,8 @@ class MathExpressionParser {
                 ws.functions.forEach { f -> funcNames.add(f.name.lowercase()) }
             }
 
-            val objectNames = mutableSetOf<String>()
-            val classNames = mutableSetOf<String>()
+            val objectNames = knownObjects.map { it.lowercase() }.toMutableSet()
+            val classNames = knownClasses.map { it.lowercase() }.toMutableSet()
             simulation?.workspaces?.values?.forEach { ws ->
                 ws.objects.keys.forEach { objectNames.add(it.lowercase()) }
                 ws.classDefs.keys.forEach { classNames.add(it.lowercase()) }

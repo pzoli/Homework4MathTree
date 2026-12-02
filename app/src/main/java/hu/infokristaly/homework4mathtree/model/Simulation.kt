@@ -517,7 +517,10 @@ object RuleParser {
         text: String,
         defaultLabel: String = "Alapértelmezett",
         mayCauseChaining: Boolean = true,
-        id: String = UUID.randomUUID().toString()
+        id: String = UUID.randomUUID().toString(),
+        knownObjects: List<String> = emptyList(),
+        knownClasses: List<String> = emptyList(),
+        simulation: Simulation? = null
     ): Rule {
         val normalizedText = text.replace("“", "\"").replace("”", "\"").replace("‘", "'").replace("’", "'").trim()
         val lower = normalizedText.lowercase()
@@ -546,7 +549,12 @@ object RuleParser {
             Pair(cond, rest)
         }
 
-        val refVars = if (isUnconditional) emptyList() else parser.extractVariables(condition)
+        val refVars = if (isUnconditional) emptyList() else parser.extractVariables(
+            input = condition,
+            knownObjects = knownObjects,
+            knownClasses = knownClasses,
+            simulation = simulation
+        )
 
         val clauseStrings = splitActionsByThen(actionsText)
         if (clauseStrings.isEmpty()) {

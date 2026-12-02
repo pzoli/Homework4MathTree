@@ -190,7 +190,9 @@ fun RuleEditorScreen(
                                     text = ruleTextInput,
                                     defaultLabel = ruleLabelInput.ifEmpty { "Alapértelmezett" },
                                     mayCauseChaining = ruleChainingInput,
-                                    id = ruleId
+                                    id = ruleId,
+                                    knownObjects = workspaceObjects,
+                                    knownClasses = classDefs
                                 )
                                 onSave(parsedRule)
                             } catch (e: Exception) {

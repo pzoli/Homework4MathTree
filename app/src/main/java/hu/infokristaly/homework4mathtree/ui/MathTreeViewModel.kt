@@ -1111,9 +1111,17 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         }
 
         currentWs.rules.forEach { rule ->
-            val detectedCondVars = parser.extractVariables(rule.conditionExpression, userFuncMap, simulation)
+            val detectedCondVars = parser.extractVariables(
+                input = rule.conditionExpression,
+                userFunctions = userFuncMap,
+                simulation = simulation
+            )
             val detectedValVars = if (rule.valueExpression.isNotEmpty()) {
-                parser.extractVariables(rule.valueExpression, userFuncMap, simulation)
+                parser.extractVariables(
+                    input = rule.valueExpression,
+                    userFunctions = userFuncMap,
+                    simulation = simulation
+                )
             } else {
                 emptyList()
             }
