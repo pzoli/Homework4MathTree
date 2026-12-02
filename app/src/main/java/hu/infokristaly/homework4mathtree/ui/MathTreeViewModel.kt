@@ -1135,7 +1135,11 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         var changed = false
 
         val keysToRemove = updatedVars.keys.filter { varName ->
-            currentWs.objects.containsKey(varName) || currentWs.classDefs.containsKey(varName)
+            currentWs.objects.containsKey(varName) ||
+            currentWs.classDefs.containsKey(varName) ||
+            simulation.workspaces.keys.any { wsName -> wsName.equals(varName, ignoreCase = true) } ||
+            simulation.workspaces.values.any { ws -> ws.objects.containsKey(varName) || ws.classDefs.containsKey(varName) } ||
+            simulation.workspaces.values.any { ws -> ws.classDefs.values.any { cd -> cd.properties.containsKey(varName) } }
         }
         if (keysToRemove.isNotEmpty()) {
             keysToRemove.forEach { updatedVars.remove(it) }
@@ -1159,11 +1163,18 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
             }
 
             (detectedCondVars + detectedValVars).distinct().forEach { varName ->
-                val isPropertyInAnyClass = currentWs.classDefs.values.any { cd -> cd.properties.containsKey(varName) }
+                val isWorkspaceName = simulation.workspaces.keys.any { wsName -> wsName.equals(varName, ignoreCase = true) }
+                val isObjectInAnyWs = simulation.workspaces.values.any { ws -> ws.objects.containsKey(varName) || ws.objects.keys.any { oName -> oName.equals(varName, ignoreCase = true) } }
+                val isClassDefInAnyWs = simulation.workspaces.values.any { ws -> ws.classDefs.containsKey(varName) || ws.classDefs.keys.any { cName -> cName.equals(varName, ignoreCase = true) } }
+                val isPropertyInAnyClass = simulation.workspaces.values.any { ws -> ws.classDefs.values.any { cd -> cd.properties.containsKey(varName) } }
+
                 if (!updatedVars.containsKey(varName) &&
                     !varName.contains(".") &&
                     !currentWs.objects.containsKey(varName) &&
                     !currentWs.classDefs.containsKey(varName) &&
+                    !isWorkspaceName &&
+                    !isObjectInAnyWs &&
+                    !isClassDefInAnyWs &&
                     !isPropertyInAnyClass
                 ) {
                     updatedVars[varName] = "1"

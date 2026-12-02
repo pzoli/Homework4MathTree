@@ -881,5 +881,15 @@ class MathParserTest {
         val condVal2 = parser.parse("kosár[0].szín == \"zöldike\"", simulation = updatedSim).getValue()
         assertFalse(condVal2.toBoolean())
     }
+
+    @Test
+    fun testCrossWorkspaceReferenceDoesNotExtractWorkspaceAsVariable() {
+        val sim = Simulation()
+        val expr = "Fő_Munkaterület.zöldAlmafa.almák.szín == \"zöld\""
+        val vars = parser.extractVariables(expr, simulation = sim)
+
+        assertFalse(vars.contains("Fő_Munkaterület"))
+        assertTrue(vars.contains("zöldAlmafa"))
+    }
 }
 

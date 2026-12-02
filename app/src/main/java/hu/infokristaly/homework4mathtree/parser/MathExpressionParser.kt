@@ -108,6 +108,8 @@ class MathExpressionParser {
                 ws.classDefs.keys.forEach { classNames.add(it.lowercase()) }
             }
 
+            val wsNames = simulation?.workspaces?.keys?.map { it.lowercase() }?.toSet() ?: emptySet()
+
             val result = mutableListOf<String>()
             for (idx in tokens.indices) {
                 val token = tokens[idx]
@@ -115,7 +117,7 @@ class MathExpressionParser {
                     val name = token.name
                     val lowerName = name.lowercase()
 
-                    if (funcNames.contains(lowerName) || builtInNames.contains(lowerName)) {
+                    if (funcNames.contains(lowerName) || builtInNames.contains(lowerName) || wsNames.contains(lowerName)) {
                         continue
                     }
                     if (classNames.contains(lowerName)) {
@@ -124,9 +126,17 @@ class MathExpressionParser {
 
                     result.add(name)
                     if (name.contains(".")) {
-                        val root = name.split(".")[0]
-                        if (root.isNotEmpty() && !funcNames.contains(root.lowercase()) && !builtInNames.contains(root.lowercase()) && !classNames.contains(root.lowercase())) {
-                            result.add(root)
+                        val segments = name.split(".")
+                        for (segment in segments) {
+                            val lowerSeg = segment.lowercase()
+                            if (segment.isNotEmpty() &&
+                                !funcNames.contains(lowerSeg) &&
+                                !builtInNames.contains(lowerSeg) &&
+                                !classNames.contains(lowerSeg) &&
+                                !wsNames.contains(lowerSeg)
+                            ) {
+                                result.add(segment)
+                            }
                         }
                     }
                 }
