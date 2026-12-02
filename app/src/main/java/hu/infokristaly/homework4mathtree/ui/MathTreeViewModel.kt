@@ -28,6 +28,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -85,6 +87,8 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
 
     // Aktív időzítők Coroutine Job-jai (timerId -> Job)
     private val activeTimerJobs = mutableMapOf<String, Job>()
+
+    private val queueMutex = Mutex()
 
     private val parser = MathExpressionParser()
 
@@ -626,8 +630,9 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
      */
     fun enqueueAndProcessRules(rulesToEnqueue: List<Rule>) {
         viewModelScope.launch(Dispatchers.Default) {
-            val queue = ArrayDeque<Rule>()
-            queue.addAll(rulesToEnqueue)
+            queueMutex.withLock {
+                val queue = ArrayDeque<Rule>()
+                queue.addAll(rulesToEnqueue)
 
             val updatedVars = activeWorkspace.variables.toMutableMap()
             val resultsMap = ruleResults.toMutableMap()
@@ -1076,6 +1081,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                 isQueueProcessing = false
                 processQueueSize = 0
             }
+            }
         }
     }
 
@@ -1153,10 +1159,12 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
             }
 
             (detectedCondVars + detectedValVars).distinct().forEach { varName ->
+                val isPropertyInAnyClass = currentWs.classDefs.values.any { cd -> cd.properties.containsKey(varName) }
                 if (!updatedVars.containsKey(varName) &&
                     !varName.contains(".") &&
                     !currentWs.objects.containsKey(varName) &&
-                    !currentWs.classDefs.containsKey(varName)
+                    !currentWs.classDefs.containsKey(varName) &&
+                    !isPropertyInAnyClass
                 ) {
                     updatedVars[varName] = "1"
                     changed = true

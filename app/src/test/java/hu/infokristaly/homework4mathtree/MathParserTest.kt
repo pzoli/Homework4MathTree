@@ -855,5 +855,31 @@ class MathParserTest {
         val condVal = parser.parse(rule.conditionExpression, simulation = updatedSim).getValue()
         assertTrue(condVal.toBoolean())
     }
+
+    @Test
+    fun testListElementPropertyComparison() {
+        val sim = Simulation()
+        val a1 = ObjectInstance(
+            name = "a1",
+            className = "Alma",
+            properties = mapOf("szín" to StringNode("zöld"))
+        )
+        val kosarObj = ObjectInstance(
+            name = "kosár",
+            className = "ArrayList",
+            properties = emptyMap(),
+            items = listOf(Value.Text("a1"))
+        )
+        val activeWs = sim.getActiveWorkspace()
+        val updatedObjects = activeWs.objects + ("a1" to a1) + ("kosár" to kosarObj)
+        val updatedWs = activeWs.copy(objects = updatedObjects)
+        val updatedSim = sim.copy(workspaces = sim.workspaces + (activeWs.name to updatedWs))
+
+        val condVal1 = parser.parse("kosár[0].szín == \"zöld\"", simulation = updatedSim).getValue()
+        assertTrue(condVal1.toBoolean())
+
+        val condVal2 = parser.parse("kosár[0].szín == \"zöldike\"", simulation = updatedSim).getValue()
+        assertFalse(condVal2.toBoolean())
+    }
 }
 
