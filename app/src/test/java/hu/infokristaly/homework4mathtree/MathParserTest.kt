@@ -809,7 +809,7 @@ class MathParserTest {
     }
 
     @Test
-    fun testExtractVariablesExcludesObjectsAndProperties() {
+    fun testExtractVariablesIncludesObjectsAndProperties() {
         val sim = Simulation()
         val kosarObj = ObjectInstance(
             name = "kosár",
@@ -824,9 +824,36 @@ class MathParserTest {
         val condExpr = "!kosár.isEmpty and kosár[0].szín == \"zöld\""
         val vars = parser.extractVariables(condExpr, simulation = updatedSim)
 
-        assertFalse(vars.contains("kosár"))
-        assertFalse(vars.contains("szín"))
+        assertTrue(vars.contains("kosár"))
         assertFalse(vars.contains("isEmpty"))
+    }
+
+    @Test
+    fun testRuleEvaluationOnListAndElementPropertyChange() {
+        val sim = Simulation()
+        val alma1 = ObjectInstance(
+            name = "alma1",
+            className = "Alma",
+            properties = mapOf("szín" to StringNode("zöld"))
+        )
+        val kosarObj = ObjectInstance(
+            name = "kosar",
+            className = "ArrayList",
+            properties = emptyMap(),
+            items = listOf(Value.Text("alma1"))
+        )
+        val activeWs = sim.getActiveWorkspace()
+        val updatedObjects = activeWs.objects + ("alma1" to alma1) + ("kosar" to kosarObj)
+        val updatedWs = activeWs.copy(objects = updatedObjects)
+        val updatedSim = sim.copy(workspaces = sim.workspaces + (activeWs.name to updatedWs))
+
+        val ruleText = "if kosar contains \"alma1\" then conclude that res = 1"
+        val rule = RuleParser.parseRuleText("Test Rule", ruleText, simulation = updatedSim)
+
+        assertTrue(rule.referencedVariables.contains("kosar"))
+
+        val condVal = parser.parse(rule.conditionExpression, simulation = updatedSim).getValue()
+        assertTrue(condVal.toBoolean())
     }
 }
 

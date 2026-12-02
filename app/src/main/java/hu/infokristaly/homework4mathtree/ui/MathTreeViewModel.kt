@@ -418,6 +418,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         val updatedObjects = activeWorkspace.objects + (objectInstance.name to objectInstance)
         val currentWs = activeWorkspace.copy(objects = updatedObjects)
         updateCurrentWorkspace(currentWs)
+        evaluateRulesForChange(objectInstance.name)
     }
 
     fun removeObject(objectName: String) {
@@ -580,6 +581,31 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         if (changedLower.endsWith(".$refLower") || refLower.endsWith(".$changedLower")) return true
         if (changedLower.startsWith("$refLower.") || refLower.startsWith("$changedLower.")) return true
         if (changedLower.startsWith("$refLower[") || refLower.startsWith("$changedLower[")) return true
+        if (refLower.startsWith("$changedLower[") || refLower.startsWith("$changedLower.")) return true
+
+        val refRoot = refLower.split('.', '[').firstOrNull() ?: refLower
+        val changedRoot = changedLower.split('.', '[').firstOrNull() ?: changedLower
+
+        if (refRoot == changedRoot) return true
+
+        val ws = activeWorkspace
+        val refObj = ws.objects[refRoot] ?: ws.objects[refVar]
+        if (refObj != null && (refObj.className.equals("ArrayList", ignoreCase = true) || refObj.className.equals("List", ignoreCase = true))) {
+            val isItemInList = refObj.items.any { item ->
+                val itemStr = item.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'").lowercase()
+                itemStr == changedRoot || itemStr == changedLower
+            }
+            if (isItemInList) return true
+        }
+
+        val changedObj = ws.objects[changedRoot] ?: ws.objects[changedPath]
+        if (changedObj != null && (changedObj.className.equals("ArrayList", ignoreCase = true) || changedObj.className.equals("List", ignoreCase = true))) {
+            val isItemInList = changedObj.items.any { item ->
+                val itemStr = item.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'").lowercase()
+                itemStr == refRoot || itemStr == refLower
+            }
+            if (isItemInList) return true
+        }
 
         return false
     }

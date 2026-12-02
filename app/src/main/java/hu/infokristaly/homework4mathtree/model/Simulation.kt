@@ -387,8 +387,13 @@ data class Rule(
         @Suppress("UNCHECKED_CAST")
         fun fromMap(map: Map<String, Any?>): Rule {
             val cond = map["conditionExpression"]?.toString() ?: "true"
-            val refVars = (map["referencedVariables"] as? List<*>)?.mapNotNull { it?.toString() }
-                ?: MathExpressionParser().extractVariables(cond)
+            val extracted = MathExpressionParser().extractVariables(cond)
+            val refVarsFromMap = (map["referencedVariables"] as? List<*>)?.mapNotNull { it?.toString() }
+            val refVars = if (!refVarsFromMap.isNullOrEmpty()) {
+                (refVarsFromMap + extracted).distinct()
+            } else {
+                extracted
+            }
 
             val actionsList = mutableListOf<RuleAction>()
             val rawActions = map["actions"] as? List<Map<String, Any?>>

@@ -103,10 +103,8 @@ class MathExpressionParser {
                 ws.functions.forEach { f -> funcNames.add(f.name.lowercase()) }
             }
 
-            val objectNames = knownObjects.map { it.lowercase() }.toMutableSet()
             val classNames = knownClasses.map { it.lowercase() }.toMutableSet()
             simulation?.workspaces?.values?.forEach { ws ->
-                ws.objects.keys.forEach { objectNames.add(it.lowercase()) }
                 ws.classDefs.keys.forEach { classNames.add(it.lowercase()) }
             }
 
@@ -117,17 +115,20 @@ class MathExpressionParser {
                     val name = token.name
                     val lowerName = name.lowercase()
 
-                    if (funcNames.contains(lowerName) || builtInNames.contains(lowerName) || name.contains(".")) {
+                    if (funcNames.contains(lowerName) || builtInNames.contains(lowerName)) {
                         continue
                     }
-                    if (idx > 0 && tokens[idx - 1] is Token.Dot) {
-                        continue
-                    }
-                    if (objectNames.contains(lowerName) || classNames.contains(lowerName)) {
+                    if (classNames.contains(lowerName)) {
                         continue
                     }
 
                     result.add(name)
+                    if (name.contains(".")) {
+                        val root = name.split(".")[0]
+                        if (root.isNotEmpty() && !funcNames.contains(root.lowercase()) && !builtInNames.contains(root.lowercase()) && !classNames.contains(root.lowercase())) {
+                            result.add(root)
+                        }
+                    }
                 }
             }
             result.distinct()
