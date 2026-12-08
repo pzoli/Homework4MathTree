@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -21,8 +22,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1777,7 +1780,7 @@ fun RecursiveObjectPropertiesEditor(
 }
 
 /**
- * Változó értékét szerkesztő mező, amely KIZÁRÓLAG a fókusz elvesztésekor (vagy az Enter/Done gombra)
+ * Változó és tulajdonság értékét szerkesztő mező, amely KIZÁRÓLAG a fókusz elvesztésekor (vagy az Enter/Done gombra)
  * lépteti életbe a módosítást és indítja el a szabályok kiértékelését.
  */
 @Composable
@@ -1788,15 +1791,34 @@ private fun VariableValueInputField(
     modifier: Modifier = Modifier
 ) {
     var textState by remember(varName, initialValue) { mutableStateOf(initialValue) }
+    var isFocused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
 
     OutlinedTextField(
         value = textState,
         onValueChange = {
             textState = it
-            onValueCommit(it)
         },
-        modifier = modifier,
+        modifier = modifier.onFocusChanged { focusState ->
+            if (isFocused && !focusState.isFocused) {
+                if (textState != initialValue) {
+                    onValueCommit(textState)
+                }
+            }
+            isFocused = focusState.isFocused
+        },
         singleLine = true,
-        placeholder = { Text("Érték (szám vagy szöveg)") }
+        placeholder = { Text("Érték (szám vagy szöveg)") },
+        keyboardOptions = KeyboardOptions(
+            imeAction = ImeAction.Done
+        ),
+        keyboardActions = KeyboardActions(
+            onDone = {
+                focusManager.clearFocus()
+                if (textState != initialValue) {
+                    onValueCommit(textState)
+                }
+            }
+        )
     )
 }
