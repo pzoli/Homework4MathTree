@@ -124,7 +124,7 @@ class RuleEditorActivity : ComponentActivity() {
                     putExtra(EXTRA_RULE_INDEX, -1)
                     putExtra(EXTRA_RULE_NAME, defaultRuleName)
                     putExtra(EXTRA_RULE_LABEL, "Alapértelmezett")
-                    putExtra(EXTRA_RULE_TEXT, "if x1 <= 10 then conclude that x1 = x1 + 2")
+                    putExtra(EXTRA_RULE_TEXT, "")
                     putExtra(EXTRA_RULE_CHAINING, true)
                 }
                 putStringArrayListExtra(EXTRA_WORKSPACE_VARS, ArrayList(workspaceVars))
@@ -440,12 +440,7 @@ fun RuleEditorScreen(
                             SuggestionChip(
                                 onClick = {
                                     val currentText = ruleTextFieldValue.text
-                                    val lastDelim = currentText.lastIndexOfAny(tokenDelimiters)
-                                    val newText = if (lastDelim == -1) {
-                                        suggestion
-                                    } else {
-                                        currentText.substring(0, lastDelim + 1) + suggestion
-                                    }
+                                    val newText = applySuggestion(currentText, suggestion, tokenDelimiters)
                                     setRuleTextWithCursorAtEnd(newText)
                                 },
                                 label = {
@@ -502,5 +497,33 @@ fun RuleEditorScreen(
                 }
             }
         }
+    }
+}
+
+private fun applySuggestion(currentText: String, suggestion: String, delimiters: CharArray): String {
+    val currentLower = currentText.lowercase()
+    val suggestionLower = suggestion.lowercase()
+
+    var maxOverlapLen = 0
+    val maxPossibleOverlap = minOf(currentText.length, suggestion.length)
+
+    for (len in maxPossibleOverlap downTo 1) {
+        val suffix = currentLower.substring(currentText.length - len)
+        val prefix = suggestionLower.substring(0, len)
+        if (suffix == prefix) {
+            maxOverlapLen = len
+            break
+        }
+    }
+
+    if (maxOverlapLen > 0) {
+        return currentText.substring(0, currentText.length - maxOverlapLen) + suggestion
+    }
+
+    val lastDelim = currentText.lastIndexOfAny(delimiters)
+    return if (lastDelim == -1) {
+        suggestion
+    } else {
+        currentText.substring(0, lastDelim + 1) + suggestion
     }
 }
