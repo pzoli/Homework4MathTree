@@ -16,8 +16,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import hu.infokristaly.homework4mathtree.model.Rule
@@ -159,9 +161,26 @@ fun RuleEditorScreen(
 ) {
     var ruleNameInput by remember { mutableStateOf(initialName) }
     var ruleLabelInput by remember { mutableStateOf(initialLabel) }
-    var ruleTextInput by remember { mutableStateOf(initialText) }
     var ruleChainingInput by remember { mutableStateOf(initialChaining) }
     var ruleError by remember { mutableStateOf<String?>(null) }
+
+    var ruleTextFieldValue by remember {
+        mutableStateOf(
+            TextFieldValue(
+                text = initialText,
+                selection = TextRange(initialText.length)
+            )
+        )
+    }
+    val ruleTextInput = ruleTextFieldValue.text
+
+    fun setRuleTextWithCursorAtEnd(newText: String) {
+        ruleTextFieldValue = TextFieldValue(
+            text = newText,
+            selection = TextRange(newText.length)
+        )
+        ruleError = null
+    }
 
     val tokenDelimiters = remember {
         charArrayOf(' ', '\n', '\t', '(', ')', '+', '-', '*', '/', '=', '<', '>', '!', '%', ',', '"', '[', ']', ';')
@@ -261,64 +280,64 @@ fun RuleEditorScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 SuggestionChip(
-                    onClick = { ruleTextInput = "unconditionally create object from Alma into variable alma1" },
+                    onClick = { setRuleTextWithCursorAtEnd("unconditionally create object from Alma into variable alma1") },
                     label = { Text("create object variable minta", fontSize = 11.sp) }
                 )
                 SuggestionChip(
-                    onClick = { ruleTextInput = "if x1 > 10 then create object from Alma into property zöldAlmafa.almák" },
+                    onClick = { setRuleTextWithCursorAtEnd("if x1 > 10 then create object from Alma into property zöldAlmafa.almák") },
                     label = { Text("create object property minta", fontSize = 11.sp) }
                 )
                 SuggestionChip(
-                    onClick = { ruleTextInput = "if zöldAlmafa.almák.szín == \"zöld\" then conclude that zöldAlmafa.almák.szín = \"piros\"" },
+                    onClick = { setRuleTextWithCursorAtEnd("if zöldAlmafa.almák.szín == \"zöld\" then conclude that zöldAlmafa.almák.szín = \"piros\"") },
                     label = { Text("zöldAlmafa.almák.szín minta", fontSize = 11.sp) }
                 )
                 SuggestionChip(
-                    onClick = { ruleTextInput = "if isHot == true then invoke Klíma rules" },
+                    onClick = { setRuleTextWithCursorAtEnd("if isHot == true then invoke Klíma rules") },
                     label = { Text("invoke Klíma rules minta", fontSize = 11.sp) }
                 )
                 SuggestionChip(
-                    onClick = { ruleTextInput = "if temp > 25 then start timer Klíma Időzítő" },
+                    onClick = { setRuleTextWithCursorAtEnd("if temp > 25 then start timer Klíma Időzítő") },
                     label = { Text("start timer minta", fontSize = 11.sp) }
                 )
                 SuggestionChip(
-                    onClick = { ruleTextInput = "if temp <= 20 then stop timer Klíma Időzítő" },
+                    onClick = { setRuleTextWithCursorAtEnd("if temp <= 20 then stop timer Klíma Időzítő") },
                     label = { Text("stop timer minta", fontSize = 11.sp) }
                 )
                 SuggestionChip(
-                    onClick = { ruleTextInput = "if x1 <= 10 then conclude that x1 = x1 + 2" },
+                    onClick = { setRuleTextWithCursorAtEnd("if x1 <= 10 then conclude that x1 = x1 + 2") },
                     label = { Text("x1 = x1 + 2 (Chaining)", fontSize = 11.sp) }
                 )
                 SuggestionChip(
-                    onClick = { ruleTextInput = "unconditionally conclude that x1 = 10 + y" },
+                    onClick = { setRuleTextWithCursorAtEnd("unconditionally conclude that x1 = 10 + y") },
                     label = { Text("unconditionally minta", fontSize = 11.sp) }
                 )
                 SuggestionChip(
-                    onClick = { ruleTextInput = "unconditionally create list kosar" },
+                    onClick = { setRuleTextWithCursorAtEnd("unconditionally create list kosar") },
                     label = { Text("create list minta", fontSize = 11.sp) }
                 )
                 SuggestionChip(
-                    onClick = { ruleTextInput = "if kosar.size < 5 then add \"alma\" to kosar" },
+                    onClick = { setRuleTextWithCursorAtEnd("if kosar.size < 5 then add \"alma\" to kosar") },
                     label = { Text("add to list minta", fontSize = 11.sp) }
                 )
                 SuggestionChip(
-                    onClick = { ruleTextInput = "if kosar[i] == \"alma\" then set kosar[i] = \"szilva\"" },
+                    onClick = { setRuleTextWithCursorAtEnd("if kosar[i] == \"alma\" then set kosar[i] = \"szilva\"") },
                     label = { Text("kosar[i] változó index minta", fontSize = 11.sp) }
                 )
                 SuggestionChip(
-                    onClick = { ruleTextInput = "if i >= 0 then insert \"körte\" into kosar at i + 1" },
+                    onClick = { setRuleTextWithCursorAtEnd("if i >= 0 then insert \"körte\" into kosar at i + 1") },
                     label = { Text("insert at (i+1) minta", fontSize = 11.sp) }
                 )
                 SuggestionChip(
-                    onClick = { ruleTextInput = "if kosar contains \"alma\" then remove \"alma\" from kosar" },
+                    onClick = { setRuleTextWithCursorAtEnd("if kosar contains \"alma\" then remove \"alma\" from kosar") },
                     label = { Text("contains & remove minta", fontSize = 11.sp) }
                 )
             }
 
             // EGYETLEN SZÖVEGBEVITELI MEZŐ A SZABÁLYNAK
             OutlinedTextField(
-                value = ruleTextInput,
+                value = ruleTextFieldValue,
                 onValueChange = {
-                    ruleTextInput = it
+                    ruleTextFieldValue = it
                     ruleError = null
                 },
                 label = { Text("Szabály Szövege (if...then...)") },
@@ -420,13 +439,14 @@ fun RuleEditorScreen(
                         predictiveSuggestions.forEach { suggestion: String ->
                             SuggestionChip(
                                 onClick = {
-                                    val lastDelim = ruleTextInput.lastIndexOfAny(tokenDelimiters)
-                                    ruleTextInput = if (lastDelim == -1) {
+                                    val currentText = ruleTextFieldValue.text
+                                    val lastDelim = currentText.lastIndexOfAny(tokenDelimiters)
+                                    val newText = if (lastDelim == -1) {
                                         suggestion
                                     } else {
-                                        ruleTextInput.substring(0, lastDelim + 1) + suggestion
+                                        currentText.substring(0, lastDelim + 1) + suggestion
                                     }
-                                    ruleError = null
+                                    setRuleTextWithCursorAtEnd(newText)
                                 },
                                 label = {
                                     Text(
