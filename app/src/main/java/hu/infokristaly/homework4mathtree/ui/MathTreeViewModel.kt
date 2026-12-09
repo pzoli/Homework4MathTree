@@ -1147,22 +1147,9 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         }
 
         currentWs.rules.forEach { rule ->
-            val detectedCondVars = parser.extractVariables(
-                input = rule.conditionExpression,
-                userFunctions = userFuncMap,
-                simulation = simulation
-            )
-            val detectedValVars = if (rule.valueExpression.isNotEmpty()) {
-                parser.extractVariables(
-                    input = rule.valueExpression,
-                    userFunctions = userFuncMap,
-                    simulation = simulation
-                )
-            } else {
-                emptyList()
-            }
+            val detectedVars = extractAllVariablesFromRule(rule, userFuncMap)
 
-            (detectedCondVars + detectedValVars).distinct().forEach { varName ->
+            detectedVars.forEach { varName ->
                 val isWorkspaceName = simulation.workspaces.keys.any { wsName -> wsName.equals(varName, ignoreCase = true) }
                 val isObjectInAnyWs = simulation.workspaces.values.any { ws -> ws.objects.containsKey(varName) || ws.objects.keys.any { oName -> oName.equals(varName, ignoreCase = true) } }
                 val isClassDefInAnyWs = simulation.workspaces.values.any { ws -> ws.classDefs.containsKey(varName) || ws.classDefs.keys.any { cName -> cName.equals(varName, ignoreCase = true) } }
@@ -1188,6 +1175,69 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
             val updatedWorkspaces = simulation.workspaces + (newWs.name to newWs)
             simulation = simulation.copy(workspaces = updatedWorkspaces)
         }
+    }
+
+    private fun extractAllVariablesFromRule(rule: Rule, userFuncMap: Map<String, UserFunction>): List<String> {
+        val result = mutableListOf<String>()
+        if (rule.conditionExpression.isNotEmpty()) {
+            result.addAll(parser.extractVariables(rule.conditionExpression, userFuncMap, simulation = simulation))
+        }
+        rule.actions.forEach { action ->
+            when (action) {
+                is RuleAction.Assignment -> {
+                    val rootTarget = action.targetVariable.split(".", "[").firstOrNull() ?: action.targetVariable
+                    if (rootTarget.isNotEmpty()) result.add(rootTarget)
+                    if (action.valueExpression.isNotEmpty()) {
+                        result.addAll(parser.extractVariables(action.valueExpression, userFuncMap, simulation = simulation))
+                    }
+                }
+                is RuleAction.CreateObject -> {
+                    val rootTarget = action.target.split(".", "[").firstOrNull() ?: action.target
+                    if (rootTarget.isNotEmpty()) result.add(rootTarget)
+                }
+                is RuleAction.ListAdd -> {
+                    if (action.listName.isNotEmpty()) result.add(action.listName)
+                    if (action.valueExpression.isNotEmpty()) {
+                        result.addAll(parser.extractVariables(action.valueExpression, userFuncMap, simulation = simulation))
+                    }
+                }
+                is RuleAction.ListInsert -> {
+                    if (action.listName.isNotEmpty()) result.add(action.listName)
+                    if (action.indexExpression.isNotEmpty()) {
+                        result.addAll(parser.extractVariables(action.indexExpression, userFuncMap, simulation = simulation))
+                    }
+                    if (action.valueExpression.isNotEmpty()) {
+                        result.addAll(parser.extractVariables(action.valueExpression, userFuncMap, simulation = simulation))
+                    }
+                }
+                is RuleAction.ListRemove -> {
+                    if (action.listName.isNotEmpty()) result.add(action.listName)
+                    if (action.valueExpression.isNotEmpty()) {
+                        result.addAll(parser.extractVariables(action.valueExpression, userFuncMap, simulation = simulation))
+                    }
+                }
+                is RuleAction.ListRemoveAt -> {
+                    if (action.listName.isNotEmpty()) result.add(action.listName)
+                    if (action.indexExpression.isNotEmpty()) {
+                        result.addAll(parser.extractVariables(action.indexExpression, userFuncMap, simulation = simulation))
+                    }
+                }
+                is RuleAction.ListSet -> {
+                    if (action.listName.isNotEmpty()) result.add(action.listName)
+                    if (action.indexExpression.isNotEmpty()) {
+                        result.addAll(parser.extractVariables(action.indexExpression, userFuncMap, simulation = simulation))
+                    }
+                    if (action.valueExpression.isNotEmpty()) {
+                        result.addAll(parser.extractVariables(action.valueExpression, userFuncMap, simulation = simulation))
+                    }
+                }
+                is RuleAction.ListClear -> {
+                    if (action.listName.isNotEmpty()) result.add(action.listName)
+                }
+                else -> {}
+            }
+        }
+        return result.distinct()
     }
 
     private fun parseVariableValue(inputStr: String): Value {

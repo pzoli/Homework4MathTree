@@ -59,8 +59,18 @@ fun MathTreeApp(
     val ruleResults = viewModel.ruleResults
     val availableLabels = rulesList.map { it.label }.distinct()
 
-    val (extractedObjectPaths, extractedClassDefs) = remember(objectsList, classDefsList) {
+    val allSimulationVars = remember(simulation) {
+        simulation.workspaces.values.flatMap { ws -> ws.variables.keys }.distinct()
+    }
+
+    val allSimulationObjects = remember(simulation) {
+        simulation.workspaces.values.flatMap { ws -> ws.objects.keys }.distinct()
+    }
+
+    val (extractedObjectPaths, extractedClassDefs) = remember(simulation) {
         val objectPaths = mutableListOf<String>()
+        val classItems = mutableListOf<String>()
+
         fun traverseProps(prefix: String, props: Map<String, Any>) {
             for ((key, value) in props) {
                 val fullPath = if (prefix.isEmpty()) key else "$prefix.$key"
@@ -74,18 +84,42 @@ fun MathTreeApp(
                 }
             }
         }
-        for ((objName, obj) in objectsList) {
-            traverseProps(objName, obj.properties)
-        }
-
-        val classItems = mutableListOf<String>()
-        for ((className, cd) in classDefsList) {
-            classItems.add(className)
-            for (pName in cd.properties.keys) {
-                classItems.add("$className.$pName")
+        for (ws in simulation.workspaces.values) {
+            for ((objName, obj) in ws.objects) {
+                objectPaths.add(objName)
+                traverseProps(objName, obj.properties)
+            }
+            for ((className, cd) in ws.classDefs) {
+                classItems.add(className)
+                for (pName in cd.properties.keys) {
+                    classItems.add("$className.$pName")
+                }
             }
         }
+
         Pair(objectPaths.distinct(), classItems.distinct())
+    }
+
+    val workspaceListObjects = remember(simulation) {
+        val listNames = mutableListOf<String>()
+        for (ws in simulation.workspaces.values) {
+            for ((objName, obj) in ws.objects) {
+                if (obj.className.equals("ArrayList", ignoreCase = true) || obj.className.equals("List", ignoreCase = true)) {
+                    listNames.add(objName)
+                }
+                obj.properties.forEach { (pName, pVal) ->
+                    val fullPath = "$objName.$pName"
+                    val pType = ws.classDefs[obj.className]?.properties?.get(pName) ?: ""
+                    if (pType.equals("ArrayList", ignoreCase = true) || pType.equals("List", ignoreCase = true)) {
+                        listNames.add(fullPath)
+                    }
+                    if (pVal is ObjectInstance && (pVal.className.equals("ArrayList", ignoreCase = true) || pVal.className.equals("List", ignoreCase = true))) {
+                        listNames.add(fullPath)
+                    }
+                }
+            }
+        }
+        listNames.distinct()
     }
 
     val isQueueProcessing = viewModel.isQueueProcessing
@@ -429,11 +463,12 @@ fun MathTreeApp(
                                     context = context,
                                     launcher = ruleEditorLauncher,
                                     defaultRuleName = "Szabály ${rulesList.size + 1}",
-                                    workspaceVars = variableInputs.keys.toList(),
+                                    workspaceVars = (variableInputs.keys.toList() + allSimulationVars).distinct(),
                                     workspaceFuncs = userFunctionsList.map { it.name },
                                     workspaceTimers = timersList.map { it.name },
-                                    workspaceObjects = objectsList.keys.toList(),
+                                    workspaceObjects = (objectsList.keys.toList() + allSimulationObjects).distinct(),
                                     workspaceObjectPaths = extractedObjectPaths,
+                                    workspaceListObjects = workspaceListObjects,
                                     classDefs = extractedClassDefs,
                                     availableLabels = availableLabels
                                 )
@@ -492,11 +527,12 @@ fun MathTreeApp(
                                                         index = index,
                                                         rule = rule,
                                                         defaultRuleName = rule.name,
-                                                        workspaceVars = variableInputs.keys.toList(),
+                                                        workspaceVars = (variableInputs.keys.toList() + allSimulationVars).distinct(),
                                                         workspaceFuncs = userFunctionsList.map { it.name },
                                                         workspaceTimers = timersList.map { it.name },
-                                                        workspaceObjects = objectsList.keys.toList(),
+                                                        workspaceObjects = (objectsList.keys.toList() + allSimulationObjects).distinct(),
                                                         workspaceObjectPaths = extractedObjectPaths,
+                                                        workspaceListObjects = workspaceListObjects,
                                                         classDefs = extractedClassDefs,
                                                         availableLabels = availableLabels
                                                     )

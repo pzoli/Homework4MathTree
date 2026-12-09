@@ -891,5 +891,15 @@ class MathParserTest {
         assertFalse(vars.contains("Fő_Munkaterület"))
         assertTrue(vars.contains("zöldAlmafa"))
     }
+
+    @Test
+    fun testRuleActionTargetVariablesDetection() {
+        val ruleText = "if x1 <= 10 then conclude that munka = 10 then conclude that munka2 = 20"
+        val rule = RuleParser.parseRuleText("Test Action Vars", ruleText)
+
+        val targetVars = rule.actions.filterIsInstance<RuleAction.Assignment>().map { it.targetVariable }
+        assertTrue(targetVars.contains("munka"))
+        assertTrue(targetVars.contains("munka2"))
+    }
 }
 
