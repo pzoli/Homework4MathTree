@@ -168,7 +168,6 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         if (simulation.workspaces.containsKey(workspaceName)) {
             simulation = simulation.copy(activeWorkspaceName = workspaceName)
             autoDetectVariables()
-            evaluateRules()
             syncTimers()
             autoSaveSimulation()
         }
