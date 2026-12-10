@@ -565,9 +565,13 @@ fun MathTreeApp(
                                         color = MaterialTheme.colorScheme.primary
                                     )
 
-                                    if (rule.referencedVariables.isNotEmpty()) {
+                                    val referencedVars = remember(rule, simulation) {
+                                        (rule.referencedVariables + hu.infokristaly.homework4mathtree.model.extractVariablesFromConditionAndActions(rule.conditionExpression, rule.actions, simulation)).distinct()
+                                    }
+
+                                    if (referencedVars.isNotEmpty()) {
                                         Text(
-                                            text = "Hivatkozott változók: [ ${rule.referencedVariables.joinToString(", ")} ]",
+                                            text = "Hivatkozott elemek: [ ${referencedVars.joinToString(", ")} ]",
                                             fontSize = 11.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

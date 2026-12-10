@@ -387,13 +387,6 @@ data class Rule(
         @Suppress("UNCHECKED_CAST")
         fun fromMap(map: Map<String, Any?>): Rule {
             val cond = map["conditionExpression"]?.toString() ?: "true"
-            val extracted = MathExpressionParser().extractVariables(cond)
-            val refVarsFromMap = (map["referencedVariables"] as? List<*>)?.mapNotNull { it?.toString() }
-            val refVars = if (!refVarsFromMap.isNullOrEmpty()) {
-                (refVarsFromMap + extracted).distinct()
-            } else {
-                extracted
-            }
 
             val actionsList = mutableListOf<RuleAction>()
             val rawActions = map["actions"] as? List<Map<String, Any?>>
@@ -423,6 +416,10 @@ data class Rule(
                     actionsList.add(RuleAction.Assignment(tVar, vExpr))
                 }
             }
+
+            val refVarsFromMap = (map["referencedVariables"] as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
+            val extracted = extractVariablesFromConditionAndActions(cond, actionsList)
+            val refVars = (refVarsFromMap + extracted).distinct()
 
             return Rule(
                 id = map["id"]?.toString() ?: UUID.randomUUID().toString(),
@@ -513,6 +510,94 @@ private fun parseRuleActionFromMap(map: Map<String, Any?>): RuleAction? {
 }
 
 /**
+ * Kinyeri egy szabály feltételében és akcióiban hivatkozott összes változó, objektum és tulajdonság nevét.
+ */
+fun extractVariablesFromConditionAndActions(
+    condition: String,
+    actions: List<RuleAction>,
+    simulation: Simulation? = null
+): List<String> {
+    val parser = MathExpressionParser()
+    val refVars = mutableSetOf<String>()
+
+    if (condition.isNotEmpty() && !condition.equals("true", ignoreCase = true)) {
+        refVars.addAll(parser.extractVariables(condition, simulation = simulation))
+    }
+
+    for (action in actions) {
+        when (action) {
+            is RuleAction.Assignment -> {
+                if (action.targetVariable.isNotEmpty()) {
+                    refVars.add(action.targetVariable)
+                }
+                if (action.valueExpression.isNotEmpty()) {
+                    refVars.addAll(parser.extractVariables(action.valueExpression, simulation = simulation))
+                }
+            }
+            is RuleAction.CreateObject -> {
+                if (action.target.isNotEmpty()) {
+                    refVars.add(action.target)
+                }
+            }
+            is RuleAction.ListAdd -> {
+                if (action.listName.isNotEmpty()) {
+                    refVars.add(action.listName)
+                }
+                if (action.valueExpression.isNotEmpty()) {
+                    refVars.addAll(parser.extractVariables(action.valueExpression, simulation = simulation))
+                }
+            }
+            is RuleAction.ListInsert -> {
+                if (action.listName.isNotEmpty()) {
+                    refVars.add(action.listName)
+                }
+                if (action.indexExpression.isNotEmpty()) {
+                    refVars.addAll(parser.extractVariables(action.indexExpression, simulation = simulation))
+                }
+                if (action.valueExpression.isNotEmpty()) {
+                    refVars.addAll(parser.extractVariables(action.valueExpression, simulation = simulation))
+                }
+            }
+            is RuleAction.ListRemove -> {
+                if (action.listName.isNotEmpty()) {
+                    refVars.add(action.listName)
+                }
+                if (action.valueExpression.isNotEmpty()) {
+                    refVars.addAll(parser.extractVariables(action.valueExpression, simulation = simulation))
+                }
+            }
+            is RuleAction.ListRemoveAt -> {
+                if (action.listName.isNotEmpty()) {
+                    refVars.add(action.listName)
+                }
+                if (action.indexExpression.isNotEmpty()) {
+                    refVars.addAll(parser.extractVariables(action.indexExpression, simulation = simulation))
+                }
+            }
+            is RuleAction.ListSet -> {
+                if (action.listName.isNotEmpty()) {
+                    refVars.add(action.listName)
+                }
+                if (action.indexExpression.isNotEmpty()) {
+                    refVars.addAll(parser.extractVariables(action.indexExpression, simulation = simulation))
+                }
+                if (action.valueExpression.isNotEmpty()) {
+                    refVars.addAll(parser.extractVariables(action.valueExpression, simulation = simulation))
+                }
+            }
+            is RuleAction.ListClear -> {
+                if (action.listName.isNotEmpty()) {
+                    refVars.add(action.listName)
+                }
+            }
+            else -> {}
+        }
+    }
+
+    return refVars.toList()
+}
+
+/**
  * Szöveges Rule Parser: leképezi a szöveges szabályokat Rule objektummá.
  * Támogatja több 'then' akció sorrendi összefűzését.
  */
@@ -561,126 +646,7 @@ object RuleParser {
 
         val parsedActions = clauseStrings.map { parseSingleActionClause(it) }
 
-        val refVars = mutableSetOf<String>()
-        if (!isUnconditional && condition.isNotEmpty()) {
-            refVars.addAll(
-                parser.extractVariables(
-                    input = condition,
-                    knownObjects = knownObjects,
-                    knownClasses = knownClasses,
-                    simulation = simulation
-                )
-            )
-        }
-
-        for (action in parsedActions) {
-            when (action) {
-                is RuleAction.Assignment -> {
-                    if (action.valueExpression.isNotEmpty()) {
-                        refVars.addAll(
-                            parser.extractVariables(
-                                input = action.valueExpression,
-                                knownObjects = knownObjects,
-                                knownClasses = knownClasses,
-                                simulation = simulation
-                            )
-                        )
-                    }
-                    if (action.targetVariable.isNotEmpty()) {
-                        refVars.add(action.targetVariable)
-                    }
-                }
-                is RuleAction.ListAdd -> {
-                    refVars.add(action.listName)
-                    if (action.valueExpression.isNotEmpty()) {
-                        refVars.addAll(
-                            parser.extractVariables(
-                                input = action.valueExpression,
-                                knownObjects = knownObjects,
-                                knownClasses = knownClasses,
-                                simulation = simulation
-                            )
-                        )
-                    }
-                }
-                is RuleAction.ListInsert -> {
-                    refVars.add(action.listName)
-                    if (action.indexExpression.isNotEmpty()) {
-                        refVars.addAll(
-                            parser.extractVariables(
-                                input = action.indexExpression,
-                                knownObjects = knownObjects,
-                                knownClasses = knownClasses,
-                                simulation = simulation
-                            )
-                        )
-                    }
-                    if (action.valueExpression.isNotEmpty()) {
-                        refVars.addAll(
-                            parser.extractVariables(
-                                input = action.valueExpression,
-                                knownObjects = knownObjects,
-                                knownClasses = knownClasses,
-                                simulation = simulation
-                            )
-                        )
-                    }
-                }
-                is RuleAction.ListRemove -> {
-                    refVars.add(action.listName)
-                    if (action.valueExpression.isNotEmpty()) {
-                        refVars.addAll(
-                            parser.extractVariables(
-                                input = action.valueExpression,
-                                knownObjects = knownObjects,
-                                knownClasses = knownClasses,
-                                simulation = simulation
-                            )
-                        )
-                    }
-                }
-                is RuleAction.ListRemoveAt -> {
-                    refVars.add(action.listName)
-                    if (action.indexExpression.isNotEmpty()) {
-                        refVars.addAll(
-                            parser.extractVariables(
-                                input = action.indexExpression,
-                                knownObjects = knownObjects,
-                                knownClasses = knownClasses,
-                                simulation = simulation
-                            )
-                        )
-                    }
-                }
-                is RuleAction.ListSet -> {
-                    refVars.add(action.listName)
-                    if (action.indexExpression.isNotEmpty()) {
-                        refVars.addAll(
-                            parser.extractVariables(
-                                input = action.indexExpression,
-                                knownObjects = knownObjects,
-                                knownClasses = knownClasses,
-                                simulation = simulation
-                            )
-                        )
-                    }
-                    if (action.valueExpression.isNotEmpty()) {
-                        refVars.addAll(
-                            parser.extractVariables(
-                                input = action.valueExpression,
-                                knownObjects = knownObjects,
-                                knownClasses = knownClasses,
-                                simulation = simulation
-                            )
-                        )
-                    }
-                }
-                is RuleAction.ListClear -> {
-                    refVars.add(action.listName)
-                }
-                else -> {}
-            }
-        }
+        val refVars = extractVariablesFromConditionAndActions(condition, parsedActions, simulation)
 
         return Rule(
             id = id,
@@ -690,7 +656,7 @@ object RuleParser {
             actions = parsedActions,
             isUnconditional = isUnconditional,
             mayCauseChaining = mayCauseChaining,
-            referencedVariables = refVars.toList()
+            referencedVariables = refVars
         )
     }
 
