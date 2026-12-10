@@ -912,5 +912,27 @@ class MathParserTest {
             assertTrue(e.message?.contains("Ismeretlen vagy hiányzó") == true)
         }
     }
+
+    @Test
+    fun testFizikaRuleAssignsVariableOnFizikaWorkspaceNotMainWorkspace() {
+        val sim = Simulation()
+        val fizikaWs = sim.workspaces["Fizika"]!!
+        val mVal = parser.parse("m", variables = mapOf("m" to Value.Number(5.0), "g" to Value.Number(9.81)), simulation = sim, currentWorkspace = fizikaWs).getValue()
+        val gVal = parser.parse("g", variables = mapOf("m" to Value.Number(5.0), "g" to Value.Number(9.81)), simulation = sim, currentWorkspace = fizikaWs).getValue()
+        assertEquals(5.0, mVal.toDouble(), 1e-9)
+        assertEquals(9.81, gVal.toDouble(), 1e-9)
+
+        val fVal = parser.parse("m * g", variables = mapOf("m" to Value.Number(5.0), "g" to Value.Number(9.81)), simulation = sim, currentWorkspace = fizikaWs).getValue()
+        assertEquals(49.05, fVal.toDouble(), 1e-9)
+    }
+
+    @Test
+    fun testRuleReferencedVariablesIncludesActionVariables() {
+        val ruleText = "if m > 0 then conclude that F = m * g"
+        val rule = RuleParser.parseRuleText("Erő számítás", ruleText)
+
+        assertTrue(rule.referencedVariables.contains("m"))
+        assertTrue(rule.referencedVariables.contains("g"))
+    }
 }
 

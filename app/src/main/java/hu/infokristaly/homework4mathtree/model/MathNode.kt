@@ -412,7 +412,7 @@ class PropertyAccessNode(
             }
         }
 
-        val ws = simulation?.getActiveWorkspace() ?: currentWorkspace
+        val ws = currentWorkspace ?: simulation?.getActiveWorkspace()
         if (ws != null) {
             val resolvedVal = hu.infokristaly.homework4mathtree.parser.resolveObjectPropertyPath("$targetStr.$propertyName", ws, simulation)
             if (resolvedVal != null) {

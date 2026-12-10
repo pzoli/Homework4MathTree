@@ -57,7 +57,8 @@ class MathExpressionParser {
         variables: Map<String, Value> = emptyMap(),
         userFunctions: Map<String, UserFunction> = emptyMap(),
         isDegreeMode: Boolean = false,
-        simulation: Simulation? = null
+        simulation: Simulation? = null,
+        currentWorkspace: Workspace? = null
     ): ExpressionNode {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) {
@@ -67,7 +68,7 @@ class MathExpressionParser {
         if (tokens.isEmpty()) {
             throw IllegalArgumentException("A megadott kifejezés üres vagy érvénytelen!")
         }
-        val parserInstance = ParserInstance(tokens, variables, userFunctions, isDegreeMode, simulation)
+        val parserInstance = ParserInstance(tokens, variables, userFunctions, isDegreeMode, simulation, currentWorkspace)
         val rootNode = parserInstance.parseExpression()
         if (!parserInstance.isAtEnd()) {
             throw IllegalArgumentException("Érvénytelen kifejezés a következő szimbólnál: ${parserInstance.peek()}")
@@ -313,7 +314,8 @@ class MathExpressionParser {
         private val variables: Map<String, Value>,
         private val userFunctions: Map<String, UserFunction>,
         private val isDegreeMode: Boolean,
-        private val simulation: Simulation?
+        private val simulation: Simulation?,
+        private val currentWorkspace: Workspace? = null
     ) {
         private var pos = 0
 
@@ -708,7 +710,7 @@ class MathExpressionParser {
                     }
                     advance()
                     val propName = propToken.name
-                    val currentWs = simulation?.getActiveWorkspace() ?: Workspace("Fő_Munkaterület")
+                    val currentWs = currentWorkspace ?: simulation?.getActiveWorkspace() ?: Workspace("Fő_Munkaterület")
                     node = PropertyAccessNode(node, propName, currentWs, simulation)
                 }
             }
@@ -735,8 +737,8 @@ class MathExpressionParser {
             }
 
             if (simulation != null) {
-                val activeWs = simulation.getActiveWorkspace()
-                val fData = activeWs.functions.find { it.name.equals(funcName, ignoreCase = true) }
+                val wsToUse = currentWorkspace ?: simulation.getActiveWorkspace()
+                val fData = wsToUse.functions.find { it.name.equals(funcName, ignoreCase = true) }
                 if (fData != null) {
                     return UserFunction(fData.name, fData.parameters, fData.expressionBody)
                 }
@@ -751,7 +753,7 @@ class MathExpressionParser {
                 return valFromMap
             }
 
-            val currentWs = simulation?.getActiveWorkspace() ?: Workspace("Fő_Munkaterület")
+            val currentWs = currentWorkspace ?: simulation?.getActiveWorkspace() ?: Workspace("Fő_Munkaterület")
             val obj = currentWs.objects[varName] ?: currentWs.objects[varName.lowercase()]
             if (obj != null) {
                 if (obj.className.equals("ArrayList", ignoreCase = true) || obj.className.equals("List", ignoreCase = true)) {
