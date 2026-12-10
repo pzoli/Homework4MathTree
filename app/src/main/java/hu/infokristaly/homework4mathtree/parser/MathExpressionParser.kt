@@ -753,8 +753,11 @@ class MathExpressionParser {
 
             val currentWs = simulation?.getActiveWorkspace() ?: Workspace("Fő_Munkaterület")
             val obj = currentWs.objects[varName] ?: currentWs.objects[varName.lowercase()]
-            if (obj != null && (obj.className.equals("ArrayList", ignoreCase = true) || obj.className.equals("List", ignoreCase = true))) {
-                return Value.ListValue(obj.items.toList())
+            if (obj != null) {
+                if (obj.className.equals("ArrayList", ignoreCase = true) || obj.className.equals("List", ignoreCase = true)) {
+                    return Value.ListValue(obj.items.toList())
+                }
+                return Value.Text(obj.name)
             }
 
             if (varName.contains(".")) {
@@ -764,7 +767,30 @@ class MathExpressionParser {
                 }
             }
 
-            return Value.Text(varName)
+            if (simulation != null) {
+                for (ws in simulation.workspaces.values) {
+                    val wsObj = ws.objects[varName] ?: ws.objects[varName.lowercase()]
+                    if (wsObj != null) {
+                        if (wsObj.className.equals("ArrayList", ignoreCase = true) || wsObj.className.equals("List", ignoreCase = true)) {
+                            return Value.ListValue(wsObj.items.toList())
+                        }
+                        return Value.Text(wsObj.name)
+                    }
+                    val wsVar = ws.variables[varName] ?: ws.variables[varName.lowercase()]
+                    if (wsVar != null) {
+                        return parseVariableValue(wsVar)
+                    }
+                }
+            }
+
+            val lower = varName.lowercase()
+            if (lower == "true" || lower == "igaz") return Value.Bool(true)
+            if (lower == "false" || lower == "hamis") return Value.Bool(false)
+
+            val num = varName.toDoubleOrNull()
+            if (num != null) return Value.Number(num)
+
+            throw IllegalArgumentException("Ismeretlen vagy hiányzó változó/objektum: '$varName'")
         }
     }
 }

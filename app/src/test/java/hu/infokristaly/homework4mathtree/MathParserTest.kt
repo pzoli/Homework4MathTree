@@ -901,5 +901,16 @@ class MathParserTest {
         assertTrue(targetVars.contains("munka"))
         assertTrue(targetVars.contains("munka2"))
     }
+
+    @Test
+    fun testMissingVariableMakesRuleInvalid() {
+        val sim = Simulation()
+        try {
+            parser.parse("missing_var == 10", simulation = sim).getValue()
+            fail("Expected exception for missing variable")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message?.contains("Ismeretlen vagy hiányzó") == true)
+        }
+    }
 }
 

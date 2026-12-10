@@ -420,7 +420,7 @@ class PropertyAccessNode(
             }
         }
 
-        return Value.Text("$targetStr.$propertyName")
+        throw IllegalArgumentException("Ismeretlen vagy hiányzó objektum/tulajdonság: '$targetStr.$propertyName'")
     }
 }
 
