@@ -140,8 +140,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                 val jsonStr = file.readText()
                 if (jsonStr.isNotEmpty()) {
                     val importedSim = Simulation.fromJsonString(jsonStr)
-                    val cleanedSim = cleanUpDuplicatedWorkspaceVariables(importedSim)
-                    simulation = cleanedSim
+                    simulation = importedSim
                     evaluateRules()
                     return
                 }
@@ -1115,42 +1114,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun cleanUpDuplicatedWorkspaceVariables(sim: Simulation): Simulation {
-        val mainWs = sim.workspaces["Fő_Munkaterület"] ?: return sim
-        val mainVarKeys = mainWs.variables.keys.toSet()
-        val mainObjKeys = mainWs.objects.keys.toSet()
-        if (mainVarKeys.isEmpty() && mainObjKeys.isEmpty()) return sim
 
-        val updatedWorkspaces = sim.workspaces.toMutableMap()
-        var changed = false
-
-        sim.workspaces.forEach { (wsName, ws) ->
-            if (wsName != "Fő_Munkaterület") {
-                val wsReferencedVars = ws.rules.flatMap { extractAllVariablesFromRule(it, emptyMap()) }.toSet()
-
-                val varKeysToRemove = ws.variables.keys.filter { key ->
-                    mainVarKeys.contains(key) && !wsReferencedVars.contains(key)
-                }
-                val objKeysToRemove = ws.objects.keys.filter { key ->
-                    mainObjKeys.contains(key) && !wsReferencedVars.contains(key)
-                }
-
-                if (varKeysToRemove.isNotEmpty() || objKeysToRemove.isNotEmpty()) {
-                    val cleanedVars = ws.variables - varKeysToRemove.toSet()
-                    val cleanedTypes = ws.variableTypes - varKeysToRemove.toSet()
-                    val cleanedObjs = ws.objects - objKeysToRemove.toSet()
-                    updatedWorkspaces[wsName] = ws.copy(
-                        variables = cleanedVars,
-                        variableTypes = cleanedTypes,
-                        objects = cleanedObjs
-                    )
-                    changed = true
-                }
-            }
-        }
-
-        return if (changed) sim.copy(workspaces = updatedWorkspaces.toMap()) else sim
-    }
 
     /**
      * Szinkronizálja az aktív időzítők háttérben futó Coroutine feladatait.
