@@ -122,6 +122,10 @@ fun MathTreeApp(
         listNames.distinct()
     }
 
+    val workspaceNames = remember(simulation) {
+        simulation.workspaces.keys.toList()
+    }
+
     val isQueueProcessing = viewModel.isQueueProcessing
     val processQueueSize = viewModel.processQueueSize
 
@@ -470,7 +474,8 @@ fun MathTreeApp(
                                     workspaceObjectPaths = extractedObjectPaths,
                                     workspaceListObjects = workspaceListObjects,
                                     classDefs = extractedClassDefs,
-                                    availableLabels = availableLabels
+                                    availableLabels = availableLabels,
+                                    workspaceNames = workspaceNames
                                 )
                             }
                         ) {
@@ -534,7 +539,8 @@ fun MathTreeApp(
                                                         workspaceObjectPaths = extractedObjectPaths,
                                                         workspaceListObjects = workspaceListObjects,
                                                         classDefs = extractedClassDefs,
-                                                        availableLabels = availableLabels
+                                                        availableLabels = availableLabels,
+                                                        workspaceNames = workspaceNames
                                                     )
                                                 }
                                             ) {

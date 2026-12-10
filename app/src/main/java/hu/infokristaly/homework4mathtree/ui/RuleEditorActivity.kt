@@ -48,6 +48,7 @@ class RuleEditorActivity : ComponentActivity() {
         val workspaceListObjects = intent.getStringArrayListExtra(EXTRA_WORKSPACE_LIST_OBJECTS) ?: ArrayList()
         val classDefs = intent.getStringArrayListExtra(EXTRA_CLASS_DEFS) ?: ArrayList()
         val availableLabels = intent.getStringArrayListExtra(EXTRA_AVAILABLE_LABELS) ?: ArrayList()
+        val workspaceNames = intent.getStringArrayListExtra(EXTRA_WORKSPACE_NAMES) ?: ArrayList()
 
         setContent {
             Homework4MathTreeTheme {
@@ -66,6 +67,7 @@ class RuleEditorActivity : ComponentActivity() {
                     workspaceListObjects = workspaceListObjects,
                     classDefs = classDefs,
                     availableLabels = availableLabels,
+                    workspaceNames = workspaceNames,
                     onSave = { parsedRule ->
                         val resultIntent = Intent().apply {
                             putExtra(EXTRA_RULE_INDEX, editingRuleIndex)
@@ -100,6 +102,7 @@ class RuleEditorActivity : ComponentActivity() {
         const val EXTRA_WORKSPACE_LIST_OBJECTS = "extra_workspace_list_objects"
         const val EXTRA_CLASS_DEFS = "extra_class_defs"
         const val EXTRA_AVAILABLE_LABELS = "extra_available_labels"
+        const val EXTRA_WORKSPACE_NAMES = "extra_workspace_names"
 
         fun launch(
             context: Context,
@@ -114,7 +117,8 @@ class RuleEditorActivity : ComponentActivity() {
             workspaceObjectPaths: List<String>,
             workspaceListObjects: List<String> = emptyList(),
             classDefs: List<String>,
-            availableLabels: List<String>
+            availableLabels: List<String>,
+            workspaceNames: List<String> = emptyList()
         ) {
             val intent = Intent(context, RuleEditorActivity::class.java).apply {
                 if (rule != null && index != null) {
@@ -139,6 +143,7 @@ class RuleEditorActivity : ComponentActivity() {
                 putStringArrayListExtra(EXTRA_WORKSPACE_LIST_OBJECTS, ArrayList(workspaceListObjects))
                 putStringArrayListExtra(EXTRA_CLASS_DEFS, ArrayList(classDefs))
                 putStringArrayListExtra(EXTRA_AVAILABLE_LABELS, ArrayList(availableLabels))
+                putStringArrayListExtra(EXTRA_WORKSPACE_NAMES, ArrayList(workspaceNames))
             }
             launcher.launch(intent)
         }
@@ -162,6 +167,7 @@ fun RuleEditorScreen(
     workspaceListObjects: List<String>,
     classDefs: List<String>,
     availableLabels: List<String>,
+    workspaceNames: List<String>,
     onSave: (Rule) -> Unit,
     onCancel: () -> Unit
 ) {
@@ -360,7 +366,7 @@ fun RuleEditorScreen(
 
             val predictiveSuggestions: List<String> = remember(
                 ruleTextInput, currentToken, workspaceVars, workspaceFuncs, workspaceTimers,
-                availableLabels, workspaceObjects, workspaceObjectPaths, workspaceListObjects, classDefs
+                availableLabels, workspaceObjects, workspaceObjectPaths, workspaceListObjects, classDefs, workspaceNames
             ) {
                 getPredictiveSuggestions(
                     currentText = ruleTextInput,
@@ -372,7 +378,8 @@ fun RuleEditorScreen(
                     workspaceObjects = workspaceObjects,
                     workspaceObjectPaths = workspaceObjectPaths,
                     workspaceListObjects = workspaceListObjects,
-                    classDefs = classDefs
+                    classDefs = classDefs,
+                    workspaceNames = workspaceNames
                 )
             }
 
@@ -495,10 +502,12 @@ private fun getPredictiveSuggestions(
     workspaceObjects: List<String>,
     workspaceObjectPaths: List<String>,
     workspaceListObjects: List<String>,
-    classDefs: List<String>
+    classDefs: List<String>,
+    workspaceNames: List<String>
 ): List<String> {
     val trimmedText = currentText.trim()
     val lowerText = trimmedText.lowercase()
+    val workspaceCandidates = workspaceNames.map { "$it." }
 
     // 1. RULE STARTER CONTEXT: Empty text
     if (trimmedText.isEmpty()) {
@@ -548,8 +557,8 @@ private fun getPredictiveSuggestions(
 
         // Sub-context A: "conclude that " / "conclude " / "set "
         if (lastClauseLower.startsWith("conclude that ") || lastClauseLower.startsWith("conclude ") || lastClauseLower.startsWith("set ")) {
-            val concludeCandidates = (workspaceVars + workspaceObjects + workspaceObjectPaths + listOf(" = ", "true", "false") + workspaceFuncs).distinct()
-            return filterCandidates(currentToken, concludeCandidates, workspaceListObjects)
+            val concludeCandidates = (workspaceVars + workspaceObjects + workspaceObjectPaths + listOf(" = ", "true", "false") + workspaceFuncs + workspaceCandidates).distinct()
+            return filterCandidates(currentToken, concludeCandidates, workspaceListObjects, workspaceNames)
         }
 
         // Sub-context B: "create object from <Class>"
@@ -558,38 +567,38 @@ private fun getPredictiveSuggestions(
             if (!afterFrom.lowercase().contains("into")) {
                 val candidateClasses = classDefs
                 val candidates = candidateClasses.map { "$it into " } + listOf("into variable ", "into property ")
-                return filterCandidates(currentToken, candidates, workspaceListObjects)
+                return filterCandidates(currentToken, candidates, workspaceListObjects, workspaceNames)
             }
         }
 
         // Sub-context B: "into variable " or "into property "
         if (lastClauseLower.contains("into variable ")) {
-            return filterCandidates(currentToken, workspaceVars + workspaceObjects, workspaceListObjects)
+            return filterCandidates(currentToken, workspaceVars + workspaceObjects, workspaceListObjects, workspaceNames)
         }
         if (lastClauseLower.contains("into property ")) {
-            return filterCandidates(currentToken, workspaceObjectPaths, workspaceListObjects)
+            return filterCandidates(currentToken, workspaceObjectPaths, workspaceListObjects, workspaceNames)
         }
 
         // Sub-context C: "invoke " / "focus on "
         if (lastClauseLower.startsWith("invoke ") || lastClauseLower.startsWith("focus on ")) {
             val candidateLabels = availableLabels.map { "$it rules" }
-            return filterCandidates(currentToken, candidateLabels, workspaceListObjects)
+            return filterCandidates(currentToken, candidateLabels, workspaceListObjects, workspaceNames)
         }
 
         // Sub-context D: "start timer " / "stop timer "
         if (lastClauseLower.startsWith("start timer ") || lastClauseLower.startsWith("stop timer ")) {
-            return filterCandidates(currentToken, workspaceTimers, workspaceListObjects)
+            return filterCandidates(currentToken, workspaceTimers, workspaceListObjects, workspaceNames)
         }
 
         // Sub-context E: "add <expr> to " / "insert <expr> into <list> at " / "remove <expr> from "
         if (lastClauseLower.contains(" to ")) {
-            return filterCandidates(currentToken, workspaceObjects, workspaceListObjects)
+            return filterCandidates(currentToken, workspaceObjects, workspaceListObjects, workspaceNames)
         }
         if (lastClauseLower.contains(" into ")) {
-            return filterCandidates(currentToken, workspaceObjects + listOf("at "), workspaceListObjects)
+            return filterCandidates(currentToken, workspaceObjects + listOf("at "), workspaceListObjects, workspaceNames)
         }
         if (lastClauseLower.contains(" from ")) {
-            return filterCandidates(currentToken, workspaceObjects, workspaceListObjects)
+            return filterCandidates(currentToken, workspaceObjects, workspaceListObjects, workspaceNames)
         }
 
         // General Action candidates
@@ -610,8 +619,8 @@ private fun getPredictiveSuggestions(
             "into property ",
             "then "
         )
-        val actionCandidates = (actionKeywords + workspaceVars + workspaceObjects + workspaceObjectPaths + classDefs + workspaceFuncs + availableLabels).distinct()
-        return filterCandidates(currentToken, actionCandidates, workspaceListObjects)
+        val actionCandidates = (actionKeywords + workspaceVars + workspaceObjects + workspaceObjectPaths + classDefs + workspaceFuncs + availableLabels + workspaceCandidates).distinct()
+        return filterCandidates(currentToken, actionCandidates, workspaceListObjects, workspaceNames)
     }
 
     // 4. CONDITION CONTEXT (starts with "if ", before "then")
@@ -632,22 +641,23 @@ private fun getPredictiveSuggestions(
             "size",
             "isEmpty"
         )
-        val condCandidates = (conditionKeywords + workspaceVars + workspaceObjects + workspaceObjectPaths + classDefs + workspaceFuncs).distinct()
-        return filterCandidates(currentToken, condCandidates, workspaceListObjects)
+        val condCandidates = (conditionKeywords + workspaceVars + workspaceObjects + workspaceObjectPaths + classDefs + workspaceFuncs + workspaceCandidates).distinct()
+        return filterCandidates(currentToken, condCandidates, workspaceListObjects, workspaceNames)
     }
 
     // 5. GENERAL FALLBACK
     val fallbackCandidates = (
         listOf("if ", "unconditionally ", "then ", "conclude that ", "contains ", "and ", "or ") +
-        workspaceVars + workspaceObjects + workspaceObjectPaths + classDefs + workspaceFuncs
+        workspaceVars + workspaceObjects + workspaceObjectPaths + classDefs + workspaceFuncs + workspaceCandidates
     ).distinct()
-    return filterCandidates(currentToken, fallbackCandidates, workspaceListObjects)
+    return filterCandidates(currentToken, fallbackCandidates, workspaceListObjects, workspaceNames)
 }
 
 private fun filterCandidates(
     currentToken: String,
     candidates: List<String>,
-    workspaceListObjects: List<String>
+    workspaceListObjects: List<String>,
+    workspaceNames: List<String> = emptyList()
 ): List<String> {
     val trimmedToken = currentToken.trim()
     val cleanToken = trimmedToken.removeSuffix(".")
@@ -678,13 +688,17 @@ private fun filterCandidates(
 
     return matching.sortedWith(
         compareBy<String> { candidate ->
+            val candClean = candidate.trim().removeSuffix(".")
+            val isWorkspace = workspaceNames.any { ws -> ws.equals(candClean, ignoreCase = true) || candidate.lowercase().startsWith("${ws.lowercase()}.") }
+
             when {
                 cleanToken.isNotEmpty() && candidate.startsWith("$cleanToken.", ignoreCase = true) -> -1
-                candidate.equals(trimmedToken, ignoreCase = true) -> 0
-                candidate.startsWith(trimmedToken, ignoreCase = true) -> 0
-                cleanToken.isNotEmpty() && candidate.startsWith(cleanToken, ignoreCase = true) -> 0
-                candidate.split(".").any { it.startsWith(trimmedToken, ignoreCase = true) } -> 1
-                else -> 2
+                !isWorkspace && candidate.equals(trimmedToken, ignoreCase = true) -> 0
+                !isWorkspace && candidate.startsWith(trimmedToken, ignoreCase = true) -> 0
+                !isWorkspace && cleanToken.isNotEmpty() && candidate.startsWith(cleanToken, ignoreCase = true) -> 0
+                !isWorkspace && candidate.split(".").any { it.startsWith(trimmedToken, ignoreCase = true) } -> 1
+                !isWorkspace -> 2
+                else -> 3
             }
         }.thenBy { it.length }
     ).distinct()
