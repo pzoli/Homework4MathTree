@@ -757,41 +757,20 @@ fun MathTreeApp(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        TextButton(
+                            onClick = {
+                                val defaultClass = classDefsList.keys.firstOrNull() ?: "Alma"
+                                ObjectInstanceEditorActivity.launch(
+                                    context = context,
+                                    launcher = objectInstanceEditorLauncher,
+                                    defaultName = "újObjektum",
+                                    defaultClassName = defaultClass,
+                                    classDefs = classDefsList.values.toList(),
+                                    objects = objectsList.values.toList()
+                                )
+                            }
                         ) {
-                            TextButton(
-                                onClick = {
-                                    val newListObj = ObjectInstance(
-                                        name = "lista${objectsList.size + 1}",
-                                        className = "ArrayList"
-                                    )
-                                    ListDetailActivity.launch(
-                                        context = context,
-                                        launcher = listDetailLauncher,
-                                        listObject = newListObj,
-                                        classDefs = classDefsList.values.toList(),
-                                        objects = objectsList.values.toList()
-                                    )
-                                }
-                            ) {
-                                Text("📋 + Új Lista", fontWeight = FontWeight.Bold)
-                            }
-                            TextButton(
-                                onClick = {
-                                    val defaultClass = classDefsList.keys.firstOrNull() ?: "Alma"
-                                    ObjectInstanceEditorActivity.launch(
-                                        context = context,
-                                        launcher = objectInstanceEditorLauncher,
-                                        defaultName = "újObjektum",
-                                        defaultClassName = defaultClass,
-                                        classDefs = classDefsList.values.toList(),
-                                        objects = objectsList.values.toList()
-                                    )
-                                }
-                            ) {
-                                Text("+ Új Objektum", fontWeight = FontWeight.Bold)
-                            }
+                            Text("+ Új Objektum", fontWeight = FontWeight.Bold)
                         }
                     }
 

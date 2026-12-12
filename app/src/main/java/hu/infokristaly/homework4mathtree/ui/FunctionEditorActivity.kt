@@ -242,13 +242,15 @@ fun FunctionEditorScreen(
                 currentToken, parsedParams, workspaceVars, workspaceFuncs,
                 workspaceObjects, workspaceObjectPaths
             ) {
+                val formattedUserFuncs = workspaceFuncs.map { if (it.endsWith("(")) it else "$it(" }
                 val allCandidates = (
                     parsedParams +
                     builtInMathFunctions +
+                    workspaceFuncs +
+                    formattedUserFuncs +
                     workspaceVars +
                     workspaceObjects +
-                    workspaceObjectPaths +
-                    workspaceFuncs
+                    workspaceObjectPaths
                 ).distinct()
 
                 if (currentToken.isEmpty()) {
@@ -293,12 +295,7 @@ fun FunctionEditorScreen(
                         predictiveSuggestions.forEach { suggestion: String ->
                             SuggestionChip(
                                 onClick = {
-                                    val lastDelim = funcBodyInput.lastIndexOfAny(tokenDelimiters)
-                                    funcBodyInput = if (lastDelim == -1) {
-                                        suggestion
-                                    } else {
-                                        funcBodyInput.substring(0, lastDelim + 1) + suggestion
-                                    }
+                                    funcBodyInput = applySuggestion(funcBodyInput, suggestion, tokenDelimiters)
                                     funcError = null
                                 },
                                 label = {
@@ -354,5 +351,33 @@ fun FunctionEditorScreen(
                 }
             }
         }
+    }
+}
+
+private fun applySuggestion(currentText: String, suggestion: String, delimiters: CharArray): String {
+    val currentLower = currentText.lowercase()
+    val suggestionLower = suggestion.lowercase()
+
+    var maxOverlapLen = 0
+    val maxPossibleOverlap = minOf(currentText.length, suggestion.length)
+
+    for (len in maxPossibleOverlap downTo 1) {
+        val suffix = currentLower.substring(currentText.length - len)
+        val prefix = suggestionLower.substring(0, len)
+        if (suffix == prefix) {
+            maxOverlapLen = len
+            break
+        }
+    }
+
+    if (maxOverlapLen > 0) {
+        return currentText.substring(0, currentText.length - maxOverlapLen) + suggestion
+    }
+
+    val lastDelim = currentText.lastIndexOfAny(delimiters)
+    return if (lastDelim == -1) {
+        suggestion
+    } else {
+        currentText.substring(0, lastDelim + 1) + suggestion
     }
 }

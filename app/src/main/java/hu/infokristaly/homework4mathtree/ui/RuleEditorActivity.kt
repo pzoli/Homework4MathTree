@@ -492,6 +492,11 @@ private fun applySuggestion(currentText: String, suggestion: String, delimiters:
     }
 }
 
+private val builtInMathFunctions = listOf(
+    "sin(", "cos(", "tan(", "cot(", "sqrt(", "sqr(", "abs(", "log(", "exp(",
+    "max(", "min(", "pow(", "pi", "e", "ceil(", "floor("
+)
+
 private fun getPredictiveSuggestions(
     currentText: String,
     currentToken: String,
@@ -508,6 +513,9 @@ private fun getPredictiveSuggestions(
     val trimmedText = currentText.trim()
     val lowerText = trimmedText.lowercase()
     val workspaceCandidates = workspaceNames.map { "$it." }
+
+    val formattedUserFuncs = workspaceFuncs.map { if (it.endsWith("(")) it else "$it(" }
+    val allFuncCandidates = (workspaceFuncs + formattedUserFuncs + builtInMathFunctions).distinct()
 
     // 1. RULE STARTER CONTEXT: Empty text
     if (trimmedText.isEmpty()) {
@@ -557,7 +565,7 @@ private fun getPredictiveSuggestions(
 
         // Sub-context A: "conclude that " / "conclude " / "set "
         if (lastClauseLower.startsWith("conclude that ") || lastClauseLower.startsWith("conclude ") || lastClauseLower.startsWith("set ")) {
-            val concludeCandidates = (workspaceVars + workspaceObjects + workspaceObjectPaths + listOf(" = ", "true", "false") + workspaceFuncs + workspaceCandidates).distinct()
+            val concludeCandidates = (workspaceVars + workspaceObjects + workspaceObjectPaths + listOf(" = ", "true", "false") + allFuncCandidates + workspaceCandidates).distinct()
             return filterCandidates(currentToken, concludeCandidates, workspaceListObjects, workspaceNames)
         }
 
@@ -592,13 +600,13 @@ private fun getPredictiveSuggestions(
 
         // Sub-context E: "add <expr> to " / "insert <expr> into <list> at " / "remove <expr> from "
         if (lastClauseLower.contains(" to ")) {
-            return filterCandidates(currentToken, workspaceObjects, workspaceListObjects, workspaceNames)
+            return filterCandidates(currentToken, workspaceObjects + allFuncCandidates, workspaceListObjects, workspaceNames)
         }
         if (lastClauseLower.contains(" into ")) {
-            return filterCandidates(currentToken, workspaceObjects + listOf("at "), workspaceListObjects, workspaceNames)
+            return filterCandidates(currentToken, workspaceObjects + listOf("at ") + allFuncCandidates, workspaceListObjects, workspaceNames)
         }
         if (lastClauseLower.contains(" from ")) {
-            return filterCandidates(currentToken, workspaceObjects, workspaceListObjects, workspaceNames)
+            return filterCandidates(currentToken, workspaceObjects + allFuncCandidates, workspaceListObjects, workspaceNames)
         }
 
         // General Action candidates
@@ -619,7 +627,7 @@ private fun getPredictiveSuggestions(
             "into property ",
             "then "
         )
-        val actionCandidates = (actionKeywords + workspaceVars + workspaceObjects + workspaceObjectPaths + classDefs + workspaceFuncs + availableLabels + workspaceCandidates).distinct()
+        val actionCandidates = (actionKeywords + workspaceVars + workspaceObjects + workspaceObjectPaths + classDefs + allFuncCandidates + availableLabels + workspaceCandidates).distinct()
         return filterCandidates(currentToken, actionCandidates, workspaceListObjects, workspaceNames)
     }
 
@@ -641,14 +649,14 @@ private fun getPredictiveSuggestions(
             "size",
             "isEmpty"
         )
-        val condCandidates = (conditionKeywords + workspaceVars + workspaceObjects + workspaceObjectPaths + classDefs + workspaceFuncs + workspaceCandidates).distinct()
+        val condCandidates = (conditionKeywords + workspaceVars + workspaceObjects + workspaceObjectPaths + classDefs + allFuncCandidates + workspaceCandidates).distinct()
         return filterCandidates(currentToken, condCandidates, workspaceListObjects, workspaceNames)
     }
 
     // 5. GENERAL FALLBACK
     val fallbackCandidates = (
         listOf("if ", "unconditionally ", "then ", "conclude that ", "contains ", "and ", "or ") +
-        workspaceVars + workspaceObjects + workspaceObjectPaths + classDefs + workspaceFuncs + workspaceCandidates
+        workspaceVars + workspaceObjects + workspaceObjectPaths + classDefs + allFuncCandidates + workspaceCandidates
     ).distinct()
     return filterCandidates(currentToken, fallbackCandidates, workspaceListObjects, workspaceNames)
 }
