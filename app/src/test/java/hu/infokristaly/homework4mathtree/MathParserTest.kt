@@ -140,6 +140,47 @@ class MathParserTest {
     }
 
     @Test
+    fun testCrossWorkspaceNestedFunctionResolution() {
+        val parser = MathExpressionParser()
+
+        val wsMain = Workspace(
+            name = "Fő_Munkaterület",
+            functions = listOf(
+                UserFunctionData("hatványozás", listOf("x", "y"), "x ^ y"),
+                UserFunctionData("f1", listOf("x"), "hatványozás(x, 2)")
+            )
+        )
+
+        val wsB2 = Workspace(
+            name = "b2",
+            functions = listOf(
+                UserFunctionData("hatványozás", listOf("x", "y"), "x + y")
+            )
+        )
+
+        val sim = Simulation(
+            workspaces = mapOf(
+                "Fő_Munkaterület" to wsMain,
+                "b2" to wsB2
+            )
+        )
+
+        val tree = parser.parse(
+            input = "Fő_Munkaterület.f1(3)",
+            simulation = sim,
+            currentWorkspace = wsB2
+        )
+        assertEquals(9.0, tree.getValue().toDouble(), 0.0001)
+
+        val treeB2 = parser.parse(
+            input = "hatványozás(3, 2)",
+            simulation = sim,
+            currentWorkspace = wsB2
+        )
+        assertEquals(5.0, treeB2.getValue().toDouble(), 0.0001)
+    }
+
+    @Test
     fun testTrigonometricFunctions() {
         // Degree mode
         val sin90 = parser.parse("sin(90)", isDegreeMode = true)

@@ -8,7 +8,8 @@ import hu.infokristaly.homework4mathtree.model.*
 data class UserFunction(
     val name: String,
     val parameters: List<String> = emptyList(), // pl. ["x"] vagy ["x", "y"]
-    val expressionBody: String                   // pl. "10 * x + 2"
+    val expressionBody: String,                  // pl. "10 * x + 2"
+    val workspaceName: String? = null
 )
 
 /**
@@ -565,13 +566,16 @@ class MathExpressionParser {
                                 localCallVariables[paramName] = argVal
                             }
 
+                            val funcWs = resolvedUserFunc.workspaceName?.let { simulation?.workspaces?.get(it) } ?: currentWorkspace
+
                             val bodyParser = MathExpressionParser()
                             val bodyTree = bodyParser.parse(
                                 input = resolvedUserFunc.expressionBody,
                                 variables = localCallVariables,
                                 userFunctions = userFunctions,
                                 isDegreeMode = isDegreeMode,
-                                simulation = simulation
+                                simulation = simulation,
+                                currentWorkspace = funcWs
                             )
 
                             FunctionCallNode(
@@ -718,9 +722,6 @@ class MathExpressionParser {
         }
 
         private fun resolveUserFunction(funcName: String): UserFunction? {
-            if (userFunctions.containsKey(funcName)) return userFunctions[funcName]
-            if (userFunctions.containsKey(funcName.lowercase())) return userFunctions[funcName.lowercase()]
-
             if (funcName.contains(".") && simulation != null) {
                 val parts = funcName.split(".")
                 if (parts.size == 2) {
@@ -730,7 +731,7 @@ class MathExpressionParser {
                     if (targetWs != null) {
                         val fData = targetWs.functions.find { it.name.equals(fName, ignoreCase = true) }
                         if (fData != null) {
-                            return UserFunction(fData.name, fData.parameters, fData.expressionBody)
+                            return UserFunction(fData.name, fData.parameters, fData.expressionBody, workspaceName = targetWs.name)
                         }
                     }
                 }
@@ -740,8 +741,21 @@ class MathExpressionParser {
                 val wsToUse = currentWorkspace ?: simulation.getActiveWorkspace()
                 val fData = wsToUse.functions.find { it.name.equals(funcName, ignoreCase = true) }
                 if (fData != null) {
-                    return UserFunction(fData.name, fData.parameters, fData.expressionBody)
+                    return UserFunction(fData.name, fData.parameters, fData.expressionBody, workspaceName = wsToUse.name)
                 }
+            }
+
+            if (userFunctions.containsKey(funcName)) {
+                val uf = userFunctions[funcName]!!
+                if (uf.workspaceName != null) return uf
+                val wsName = currentWorkspace?.name ?: simulation?.getActiveWorkspace()?.name
+                return uf.copy(workspaceName = wsName)
+            }
+            if (userFunctions.containsKey(funcName.lowercase())) {
+                val uf = userFunctions[funcName.lowercase()]!!
+                if (uf.workspaceName != null) return uf
+                val wsName = currentWorkspace?.name ?: simulation?.getActiveWorkspace()?.name
+                return uf.copy(workspaceName = wsName)
             }
 
             return null

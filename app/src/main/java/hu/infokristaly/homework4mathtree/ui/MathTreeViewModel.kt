@@ -334,7 +334,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         try {
             val ruleWs = simulation.workspaces.values.find { ws -> ws.rules.any { it.id == rule.id } } ?: activeWorkspace
             val userFuncMap = ruleWs.functions.associate {
-                it.name to UserFunction(it.name, it.parameters, it.expressionBody)
+                it.name to UserFunction(it.name, it.parameters, it.expressionBody, workspaceName = ruleWs.name)
             }
             val valueVariables = ruleWs.variables.mapValues { parseVariableValue(it.value) }
 
@@ -521,7 +521,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         try {
             val valueVariables = activeWorkspace.variables.mapValues { parseVariableValue(it.value) }
             val userFuncMap = activeWorkspace.functions.associate {
-                it.name to UserFunction(it.name, it.parameters, it.expressionBody)
+                it.name to UserFunction(it.name, it.parameters, it.expressionBody, workspaceName = activeWorkspace.name)
             }
             selectedRuleConditionTree = parser.parse(
                 input = rule.conditionExpression,
@@ -553,7 +553,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                 }
             }
             val userFuncMap = activeWorkspace.functions.associate {
-                it.name to UserFunction(it.name, it.parameters, it.expressionBody)
+                it.name to UserFunction(it.name, it.parameters, it.expressionBody, workspaceName = activeWorkspace.name)
             }
             selectedFunctionTree = parser.parse(
                 input = function.expressionBody,
@@ -596,7 +596,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
     fun evaluateRulesForChange(changedPath: String) {
         val allRules = simulation.workspaces.values.flatMap { it.rules }
         val userFuncMap = activeWorkspace.functions.associate {
-            it.name to UserFunction(it.name, it.parameters, it.expressionBody)
+            it.name to UserFunction(it.name, it.parameters, it.expressionBody, workspaceName = activeWorkspace.name)
         }
         val dependentRules = allRules.filter { rule ->
             rule.isActive &&
@@ -691,7 +691,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
 
                     val updatedVars = latestRuleWs.variables.toMutableMap()
                     val userFuncMap = latestRuleWs.functions.associate {
-                        it.name to UserFunction(it.name, it.parameters, it.expressionBody)
+                        it.name to UserFunction(it.name, it.parameters, it.expressionBody, workspaceName = latestRuleWs.name)
                     }
 
                     withContext(Dispatchers.Main) {

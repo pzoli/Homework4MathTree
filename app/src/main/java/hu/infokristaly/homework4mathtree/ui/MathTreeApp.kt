@@ -67,6 +67,17 @@ fun MathTreeApp(
         simulation.workspaces.values.flatMap { ws -> ws.objects.keys }.distinct()
     }
 
+    val allSimulationFuncs = remember(simulation) {
+        val funcs = mutableListOf<String>()
+        simulation.workspaces.values.forEach { ws ->
+            ws.functions.forEach { f ->
+                funcs.add(f.name)
+                funcs.add("${ws.name}.${f.name}")
+            }
+        }
+        funcs.distinct()
+    }
+
     val (extractedObjectPaths, extractedClassDefs) = remember(simulation) {
         val objectPaths = mutableListOf<String>()
         val classItems = mutableListOf<String>()
@@ -468,7 +479,7 @@ fun MathTreeApp(
                                     launcher = ruleEditorLauncher,
                                     defaultRuleName = "Szabály ${rulesList.size + 1}",
                                     workspaceVars = (variableInputs.keys.toList() + allSimulationVars).distinct(),
-                                    workspaceFuncs = userFunctionsList.map { it.name },
+                                    workspaceFuncs = (userFunctionsList.map { it.name } + allSimulationFuncs).distinct(),
                                     workspaceTimers = timersList.map { it.name },
                                     workspaceObjects = (objectsList.keys.toList() + allSimulationObjects).distinct(),
                                     workspaceObjectPaths = extractedObjectPaths,
@@ -533,7 +544,7 @@ fun MathTreeApp(
                                                         rule = rule,
                                                         defaultRuleName = rule.name,
                                                         workspaceVars = (variableInputs.keys.toList() + allSimulationVars).distinct(),
-                                                        workspaceFuncs = userFunctionsList.map { it.name },
+                                                        workspaceFuncs = (userFunctionsList.map { it.name } + allSimulationFuncs).distinct(),
                                                         workspaceTimers = timersList.map { it.name },
                                                         workspaceObjects = (objectsList.keys.toList() + allSimulationObjects).distinct(),
                                                         workspaceObjectPaths = extractedObjectPaths,
@@ -1047,7 +1058,7 @@ fun MathTreeApp(
                                     context = context,
                                     launcher = functionEditorLauncher,
                                     workspaceVars = variableInputs.keys.toList(),
-                                    workspaceFuncs = userFunctionsList.map { it.name },
+                                    workspaceFuncs = (userFunctionsList.map { it.name } + allSimulationFuncs).distinct(),
                                     workspaceObjects = objectsList.keys.toList(),
                                     workspaceObjectPaths = extractedObjectPaths
                                 )
@@ -1122,7 +1133,7 @@ fun MathTreeApp(
                                                         index = index,
                                                         userFunction = func,
                                                         workspaceVars = variableInputs.keys.toList(),
-                                                        workspaceFuncs = userFunctionsList.map { it.name },
+                                                        workspaceFuncs = (userFunctionsList.map { it.name } + allSimulationFuncs).distinct(),
                                                         workspaceObjects = objectsList.keys.toList(),
                                                         workspaceObjectPaths = extractedObjectPaths
                                                     )
