@@ -39,7 +39,7 @@ class ClassDefEditorActivity : ComponentActivity() {
         val initialProps = initialClassDef?.properties ?: mapOf("szín" to "StringNode")
 
         val availableTypes = intent.getStringArrayListExtra(EXTRA_AVAILABLE_PROPERTY_TYPES)
-            ?: ArrayList(listOf("NumberNode", "BooleanNode", "StringNode", "VariableNode"))
+            ?: ArrayList(listOf("NumberNode", "BooleanNode", "StringNode", "VariableNode", "ArrayList"))
 
         setContent {
             Homework4MathTreeTheme {

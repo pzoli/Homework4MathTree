@@ -904,7 +904,7 @@ fun updateObjectPropertyPath(
     val rootObjName = parts[partIdx]
     val rootObj = ws.objects[rootObjName] ?: return simulation
 
-    val updatedRootObj = updateNestedObjectProperty(rootObj, parts.subList(partIdx + 1, parts.size), newValueStr, ws)
+    val updatedRootObj = updateNestedObjectProperty(rootObj, parts.subList(partIdx + 1, parts.size), newValueStr, ws, simulation)
 
     val updatedObjects = ws.objects + (rootObjName to updatedRootObj)
     val updatedWs = ws.copy(objects = updatedObjects)
@@ -917,15 +917,18 @@ private fun updateNestedObjectProperty(
     obj: ObjectInstance,
     pathSegments: List<String>,
     newValueStr: String,
-    ws: Workspace
+    ws: Workspace,
+    simulation: Simulation? = null
 ): ObjectInstance {
     if (pathSegments.isEmpty()) return obj
 
     val propName = pathSegments[0]
 
     if (pathSegments.size == 1) {
-        val propType = ws.classDefs[obj.className]?.properties?.get(propName) ?: "StringNode"
-        val typedVal = if (ws.classDefs.containsKey(propType) && newValueStr.isEmpty()) {
+        val classDef = findClassDef(obj.className, ws, simulation)
+        val propType = classDef?.properties?.get(propName) ?: "StringNode"
+        val isClassType = findClassDef(propType, ws, simulation) != null || propType.equals("ArrayList", ignoreCase = true)
+        val typedVal = if (isClassType && newValueStr.isEmpty()) {
             StringNode("")
         } else {
             createTypedPropertyValue(propType, newValueStr)
@@ -934,13 +937,14 @@ private fun updateNestedObjectProperty(
         return obj.copy(properties = updatedProps)
     } else {
         val existingPropVal = obj.properties[propName]
-        val propType = ws.classDefs[obj.className]?.properties?.get(propName) ?: "ClassDef"
+        val classDef = findClassDef(obj.className, ws, simulation)
+        val propType = classDef?.properties?.get(propName) ?: "ClassDef"
         val childObj: ObjectInstance = when (existingPropVal) {
             is ObjectInstance -> existingPropVal
             else -> {
                 val subName = getPropertyValueAsString(existingPropVal).trim().removeSurrounding("\"").removeSurrounding("'")
                 ws.objects[subName] ?: run {
-                    val subClassDef = ws.classDefs[propType]
+                    val subClassDef = findClassDef(propType, ws, simulation)
                     val subProps = mutableMapOf<String, Any>()
                     subClassDef?.properties?.forEach { (sName, sType) ->
                         subProps[sName] = createTypedPropertyValue(sType, "")
@@ -986,7 +990,7 @@ fun updateObjectPropertyObject(
     val rootObjName = parts[partIdx]
     val rootObj = ws.objects[rootObjName] ?: return simulation
 
-    val updatedRootObj = updateNestedObjectObject(rootObj, parts.subList(partIdx + 1, parts.size), newSubObj, ws)
+    val updatedRootObj = updateNestedObjectObject(rootObj, parts.subList(partIdx + 1, parts.size), newSubObj, ws, simulation)
 
     val updatedObjects = ws.objects + (rootObjName to updatedRootObj)
     val updatedWs = ws.copy(objects = updatedObjects)
@@ -999,7 +1003,8 @@ private fun updateNestedObjectObject(
     obj: ObjectInstance,
     pathSegments: List<String>,
     newSubObj: ObjectInstance,
-    ws: Workspace
+    ws: Workspace,
+    simulation: Simulation? = null
 ): ObjectInstance {
     if (pathSegments.isEmpty()) return obj
 
@@ -1010,13 +1015,14 @@ private fun updateNestedObjectObject(
         return obj.copy(properties = updatedProps)
     } else {
         val existingPropVal = obj.properties[propName]
-        val propType = ws.classDefs[obj.className]?.properties?.get(propName) ?: "ClassDef"
+        val classDef = findClassDef(obj.className, ws, simulation)
+        val propType = classDef?.properties?.get(propName) ?: "ClassDef"
         val childObj: ObjectInstance = when (existingPropVal) {
             is ObjectInstance -> existingPropVal
             else -> {
                 val subName = getPropertyValueAsString(existingPropVal).trim().removeSurrounding("\"").removeSurrounding("'")
                 ws.objects[subName] ?: run {
-                    val subClassDef = ws.classDefs[propType]
+                    val subClassDef = findClassDef(propType, ws, simulation)
                     val subProps = mutableMapOf<String, Any>()
                     subClassDef?.properties?.forEach { (sName, sType) ->
                         subProps[sName] = createTypedPropertyValue(sType, "")
@@ -1033,4 +1039,20 @@ private fun updateNestedObjectObject(
         val updatedProps = obj.properties + (propName to updatedChild)
         return obj.copy(properties = updatedProps)
     }
+}
+
+private fun findClassDef(className: String, ws: Workspace, simulation: Simulation?): ClassDef? {
+    if (className.contains(".") && simulation != null) {
+        val parts = className.split(".")
+        if (parts.size == 2) {
+            simulation.workspaces[parts[0]]?.classDefs?.get(parts[1])?.let { return it }
+        }
+    }
+    ws.classDefs[className]?.let { return it }
+    if (simulation != null) {
+        simulation.workspaces.values.forEach { targetWs ->
+            targetWs.classDefs[className]?.let { return it }
+        }
+    }
+    return null
 }

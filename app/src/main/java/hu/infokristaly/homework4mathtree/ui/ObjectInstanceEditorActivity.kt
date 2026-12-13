@@ -5,9 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -153,6 +155,32 @@ fun ObjectInstanceEditorScreen(
     var objClassInput by remember { mutableStateOf(initialClassName) }
     var objPropsState by remember { mutableStateOf(initialProps) }
     val availableClassNames = remember(classDefsMap) { (listOf("ArrayList") + classDefsMap.keys).distinct() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    val listDetailLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val data = result.data ?: return@rememberLauncherForActivityResult
+            val listObject = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                data.getSerializableExtra(ListDetailActivity.EXTRA_LIST_OBJECT, ObjectInstance::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                data.getSerializableExtra(ListDetailActivity.EXTRA_LIST_OBJECT) as? ObjectInstance
+            }
+            if (listObject != null) {
+                val pathSegments = listObject.name.split(".")
+                val relativePath = if (pathSegments.isNotEmpty() && pathSegments[0] == objNameInput) {
+                    pathSegments.subList(1, pathSegments.size)
+                } else {
+                    pathSegments
+                }
+                if (relativePath.isNotEmpty()) {
+                    objPropsState = updateLocalNestedObject(objPropsState, relativePath, listObject)
+                }
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -224,7 +252,8 @@ fun ObjectInstanceEditorScreen(
                         onClick = {
                             objClassInput = cdName
                             val initialTypedProps = mutableMapOf<String, Any>()
-                            classDefsMap[cdName]?.properties?.forEach { (pName, pType) ->
+                            val cDef = classDefsMap[cdName] ?: classDefsMap.values.find { it.name.endsWith(".$cdName") || it.name == cdName }
+                            cDef?.properties?.forEach { (pName, pType) ->
                                 initialTypedProps[pName] = objPropsState[pName] ?: createTypedPropertyValue(pType, "")
                             }
                             objPropsState = initialTypedProps
@@ -263,7 +292,7 @@ fun ObjectInstanceEditorScreen(
                     }
                 },
                 onCreateSubObject = { pPath, pName, targetClass ->
-                    val subClassDef = classDefsMap[targetClass]
+                    val subClassDef = classDefsMap[targetClass] ?: classDefsMap.values.find { it.name.endsWith(".$targetClass") || it.name == targetClass }
                     val subProps = mutableMapOf<String, Any>()
                     subClassDef?.properties?.forEach { (sName, sType) ->
                         subProps[sName] = createTypedPropertyValue(sType, "")
@@ -295,6 +324,15 @@ fun ObjectInstanceEditorScreen(
                     if (relativePath.isNotEmpty()) {
                         objPropsState = updateLocalNestedPropertyValue(objPropsState, relativePath, StringNode(""))
                     }
+                },
+                onOpenListEditor = { listObj ->
+                    ListDetailActivity.launch(
+                        context = context,
+                        launcher = listDetailLauncher,
+                        listObject = listObj,
+                        classDefs = classDefsMap.values.toList(),
+                        objects = objectsMap.values.toList()
+                    )
                 }
             )
 
@@ -337,7 +375,8 @@ private fun resolvePropertyType(
     var foundType = "StringNode"
     for (i in relativePath.indices) {
         val seg = relativePath[i]
-        val propType = classDefsMap[currentClass]?.properties?.get(seg) ?: "StringNode"
+        val cDef = classDefsMap[currentClass] ?: classDefsMap.values.find { it.name.endsWith(".$currentClass") || it.name == currentClass }
+        val propType = cDef?.properties?.get(seg) ?: "StringNode"
         foundType = propType
         currentClass = propType
     }

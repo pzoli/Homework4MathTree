@@ -181,6 +181,63 @@ class MathParserTest {
     }
 
     @Test
+    fun testCrossWorkspaceClassDefPropertyResolution() {
+        val classKocsi = ClassDef("Kocsi", mapOf("szín" to "StringNode", "sebesség" to "NumberNode"))
+        val wsB2 = Workspace(
+            name = "b2",
+            classDefs = mapOf("Kocsi" to classKocsi),
+            objects = mapOf(
+                "autó" to ObjectInstance(name = "autó", className = "Kocsi", properties = mapOf("szín" to StringNode("piros"), "sebesség" to NumberNode(100.0)))
+            )
+        )
+
+        val wsMain = Workspace(name = "Fő_Munkaterület")
+
+        val sim = Simulation(
+            workspaces = mapOf(
+                "Fő_Munkaterület" to wsMain,
+                "b2" to wsB2
+            )
+        )
+
+        val updatedSim = hu.infokristaly.homework4mathtree.parser.updateObjectPropertyPath(
+            path = "b2.autó.szín",
+            newValueStr = "kék",
+            currentWorkspace = wsMain,
+            simulation = sim
+        )
+
+        val updatedAuto = updatedSim.workspaces["b2"]?.objects?.get("autó")
+        assertNotNull(updatedAuto)
+        val szinVal = updatedAuto?.properties?.get("szín")
+        assertEquals("kék", (szinVal as? StringNode)?.stringValue)
+    }
+
+    @Test
+    fun testEmbeddedListPropertyUpdateDoesNotCreateTopLevelObject() {
+        val classKosar = ClassDef("Kosár", mapOf("almák" to "ArrayList"))
+        val kosarObj = ObjectInstance(
+            name = "kosár",
+            className = "Kosár",
+            properties = mapOf("almák" to ObjectInstance(name = "kosár.almák", className = "ArrayList", items = emptyList()))
+        )
+        val ws = Workspace(name = "Fő_Munkaterület", classDefs = mapOf("Kosár" to classKosar), objects = mapOf("kosár" to kosarObj))
+        val sim = Simulation(workspaces = mapOf("Fő_Munkaterület" to ws))
+
+        val updatedListObj = ObjectInstance(name = "kosár.almák", className = "ArrayList", items = listOf(Value.Text("pirosAlma")))
+        val updatedSim = hu.infokristaly.homework4mathtree.parser.updateObjectPropertyObject("kosár.almák", updatedListObj, ws, sim)
+
+        val updatedKosar = updatedSim.workspaces["Fő_Munkaterület"]?.objects?.get("kosár")
+        assertNotNull(updatedKosar)
+        val almakProp = updatedKosar?.properties?.get("almák") as? ObjectInstance
+        assertNotNull(almakProp)
+        assertEquals(1, almakProp?.items?.size)
+        assertEquals("pirosAlma", almakProp?.items?.get(0)?.toDisplayString())
+
+        assertFalse(updatedSim.workspaces["Fő_Munkaterület"]?.objects?.containsKey("kosár.almák") ?: true)
+    }
+
+    @Test
     fun testTrigonometricFunctions() {
         // Degree mode
         val sin90 = parser.parse("sin(90)", isDegreeMode = true)

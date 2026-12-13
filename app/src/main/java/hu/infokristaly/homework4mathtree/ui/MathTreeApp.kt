@@ -36,6 +36,7 @@ import hu.infokristaly.homework4mathtree.model.Rule
 import hu.infokristaly.homework4mathtree.model.StringNode
 import hu.infokristaly.homework4mathtree.model.Timer
 import hu.infokristaly.homework4mathtree.model.UserFunctionData
+import hu.infokristaly.homework4mathtree.model.Value
 import hu.infokristaly.homework4mathtree.model.createTypedPropertyValue
 import hu.infokristaly.homework4mathtree.model.getPropertyValueAsString
 import hu.infokristaly.homework4mathtree.model.updateLocalNestedObject
@@ -76,6 +77,41 @@ fun MathTreeApp(
             }
         }
         funcs.distinct()
+    }
+
+    val formattedWorkspaceClassNames = remember(simulation, activeWorkspace) {
+        val classes = mutableListOf<String>()
+        activeWorkspace.classDefs.keys.forEach { classes.add(it) }
+        simulation.workspaces.values.filter { it.name != activeWorkspace.name }.forEach { ws ->
+            ws.classDefs.keys.forEach { cName ->
+                classes.add("${ws.name}.$cName")
+            }
+        }
+        classes.distinct()
+    }
+
+    val allSimulationClassDefsMap = remember(simulation, activeWorkspace) {
+        val map = mutableMapOf<String, ClassDef>()
+        simulation.workspaces.values.forEach { ws ->
+            ws.classDefs.forEach { (cName, cd) ->
+                map["${ws.name}.$cName"] = cd.copy(name = "${ws.name}.$cName")
+            }
+        }
+        activeWorkspace.classDefs.forEach { (cName, cd) ->
+            map[cName] = cd
+        }
+        simulation.workspaces.values.filter { it.name != activeWorkspace.name }.forEach { ws ->
+            ws.classDefs.forEach { (cName, cd) ->
+                if (!map.containsKey(cName)) {
+                    map[cName] = cd.copy(name = "${ws.name}.$cName")
+                }
+            }
+        }
+        map
+    }
+
+    val allSimulationClassDefsList = remember(allSimulationClassDefsMap) {
+        allSimulationClassDefsMap.values.toList()
     }
 
     val (extractedObjectPaths, extractedClassDefs) = remember(simulation) {
@@ -290,10 +326,16 @@ fun MathTreeApp(
                 data.getSerializableExtra(ListDetailActivity.EXTRA_OBJECTS_LIST) as? ArrayList<*>
             }
             if (listObject != null) {
-                viewModel.addOrUpdateObject(listObject)
+                if (listObject.name.contains(".")) {
+                    viewModel.updateObjectPropertyWithObject(listObject.name, listObject)
+                } else {
+                    viewModel.addOrUpdateObject(listObject)
+                }
             }
             updatedObjectsList?.filterIsInstance<ObjectInstance>()?.forEach { obj ->
-                viewModel.addOrUpdateObject(obj)
+                if (obj.name != listObject?.name && !obj.name.contains(".")) {
+                    viewModel.addOrUpdateObject(obj)
+                }
             }
         }
     }
@@ -669,7 +711,7 @@ fun MathTreeApp(
                                 ClassDefEditorActivity.launch(
                                     context = context,
                                     launcher = classDefEditorLauncher,
-                                    availablePropertyTypes = listOf("NumberNode", "BooleanNode", "StringNode", "VariableNode") + classDefsList.keys
+                                    availablePropertyTypes = (listOf("NumberNode", "BooleanNode", "StringNode", "VariableNode", "ArrayList") + formattedWorkspaceClassNames).distinct()
                                 )
                             }
                         ) {
@@ -713,7 +755,7 @@ fun MathTreeApp(
                                                         launcher = classDefEditorLauncher,
                                                         editingClassName = cd.name,
                                                         classDef = cd,
-                                                        availablePropertyTypes = listOf("NumberNode", "BooleanNode", "StringNode", "VariableNode") + classDefsList.keys
+                                                        availablePropertyTypes = (listOf("NumberNode", "BooleanNode", "StringNode", "VariableNode", "ArrayList") + formattedWorkspaceClassNames).distinct()
                                                     )
                                                 }
                                             ) {
@@ -776,7 +818,7 @@ fun MathTreeApp(
                                     launcher = objectInstanceEditorLauncher,
                                     defaultName = "",
                                     defaultClassName = defaultClass,
-                                    classDefs = classDefsList.values.toList(),
+                                    classDefs = allSimulationClassDefsList,
                                     objects = objectsList.values.toList()
                                 )
                             }
@@ -830,7 +872,7 @@ fun MathTreeApp(
                                                             context = context,
                                                             launcher = listDetailLauncher,
                                                             listObject = obj,
-                                                            classDefs = classDefsList.values.toList(),
+                                                            classDefs = allSimulationClassDefsList,
                                                             objects = objectsList.values.toList()
                                                         )
                                                     }
@@ -845,7 +887,7 @@ fun MathTreeApp(
                                                         launcher = objectInstanceEditorLauncher,
                                                         editingObjectName = obj.name,
                                                         objectInstance = obj,
-                                                        classDefs = classDefsList.values.toList(),
+                                                        classDefs = allSimulationClassDefsList,
                                                         objects = objectsList.values.toList()
                                                     )
                                                 }
@@ -879,7 +921,7 @@ fun MathTreeApp(
                                                         context = context,
                                                         launcher = listDetailLauncher,
                                                         listObject = obj,
-                                                        classDefs = classDefsList.values.toList(),
+                                                        classDefs = allSimulationClassDefsList,
                                                         objects = objectsList.values.toList()
                                                     )
                                                 },
@@ -895,7 +937,7 @@ fun MathTreeApp(
                                         parentPath = obj.name,
                                         properties = obj.properties,
                                         className = obj.className,
-                                        classDefsList = classDefsList,
+                                        classDefsList = allSimulationClassDefsMap,
                                         objectsList = objectsList,
                                         depth = 0,
                                         onPropertyCommit = { path, valStr ->
@@ -1601,8 +1643,8 @@ fun MathTreeApp(
     // Új változó hozzáadása párbeszédablak
     if (showAddVarDialog) {
         val builtInTypes = remember { listOf("NumberNode", "BooleanNode", "StringNode", "VariableNode") }
-        val availableTypes = remember(classDefsList) {
-            (builtInTypes + classDefsList.keys).distinct()
+        val availableTypes = remember(formattedWorkspaceClassNames) {
+            (builtInTypes + listOf("ArrayList") + formattedWorkspaceClassNames).distinct()
         }
 
         AlertDialog(
@@ -1698,17 +1740,73 @@ fun RecursiveObjectPropertiesEditor(
     depth: Int = 0,
     onPropertyCommit: (path: String, valueStr: String) -> Unit,
     onCreateSubObject: (parentPath: String, propName: String, targetClassName: String) -> Unit,
-    onNullifySubObject: (path: String) -> Unit
+    onNullifySubObject: (path: String) -> Unit,
+    onOpenListEditor: ((ObjectInstance) -> Unit)? = null
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         properties.forEach { (propName, propVal) ->
-            val propType = classDefsList[className]?.properties?.get(propName) ?: "StringNode"
+            val currentClassDef = classDefsList[className] ?: classDefsList.values.find { it.name.endsWith(".$className") || it.name == className }
+            val propType = currentClassDef?.properties?.get(propName) ?: "StringNode"
             val fullPath = if (parentPath.isEmpty()) propName else "$parentPath.$propName"
 
-            if (classDefsList.containsKey(propType)) {
+            val isArrayListType = propType.equals("ArrayList", ignoreCase = true) || propType.equals("List", ignoreCase = true) || (propVal is ObjectInstance && (propVal.className.equals("ArrayList", ignoreCase = true) || propVal.className.equals("List", ignoreCase = true)))
+            val isSubClassDef = !isArrayListType && (classDefsList.containsKey(propType) || classDefsList.values.any { it.name.endsWith(".$propType") || it.name == propType })
+
+            if (isArrayListType) {
+                val listObj: ObjectInstance = when (propVal) {
+                    is ObjectInstance -> propVal
+                    is Value.ListValue -> ObjectInstance(name = fullPath, className = "ArrayList", items = propVal.elements)
+                    else -> {
+                        val strName = getPropertyValueAsString(propVal).trim().removeSurrounding("\"").removeSurrounding("'")
+                        objectsList[strName] ?: ObjectInstance(name = fullPath, className = "ArrayList", items = emptyList())
+                    }
+                }
+
+                val startPadding = (depth * 12 + 8).dp
+
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = startPadding, top = 4.dp, bottom = 4.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "📋 $fullPath (ArrayList):",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            if (onOpenListEditor != null) {
+                                Button(
+                                    onClick = { onOpenListEditor(listObj) },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text("📋 Lista Kibontása", fontSize = 11.sp)
+                                }
+                            }
+                        }
+                        Text(
+                            text = if (listObj.items.isEmpty()) "Lista üres []" else "Elemek (${listObj.items.size}): [${listObj.items.joinToString(", ") { it.toDisplayString() }}]",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else if (isSubClassDef) {
                 // Alobjektum típusú tulajdonság (pl. csemete: Almafa vagy almák: Alma)
                 val subObj: ObjectInstance? = when (propVal) {
                     is ObjectInstance -> propVal
@@ -1756,7 +1854,8 @@ fun RecursiveObjectPropertiesEditor(
                             depth = depth + 1,
                             onPropertyCommit = onPropertyCommit,
                             onCreateSubObject = onCreateSubObject,
-                            onNullifySubObject = onNullifySubObject
+                            onNullifySubObject = onNullifySubObject,
+                            onOpenListEditor = onOpenListEditor
                         )
                     }
                 } else {

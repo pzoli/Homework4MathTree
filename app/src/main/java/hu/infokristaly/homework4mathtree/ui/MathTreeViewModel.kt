@@ -226,10 +226,11 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         val updatedTypes = activeWorkspace.variableTypes + (varName to typeName)
         var currentWs = activeWorkspace.copy(variables = updatedVars, variableTypes = updatedTypes)
 
-        if (activeWorkspace.classDefs.containsKey(typeName) && !activeWorkspace.objects.containsKey(varName)) {
-            val subClassDef = activeWorkspace.classDefs[typeName]
+        val targetClassDef = findClassDef(typeName, activeWorkspace)
+        val isClassType = targetClassDef != null || typeName.equals("ArrayList", ignoreCase = true)
+        if (isClassType && !activeWorkspace.objects.containsKey(varName)) {
             val subProps = mutableMapOf<String, Any>()
-            subClassDef?.properties?.forEach { (sName, sType) ->
+            targetClassDef?.properties?.forEach { (sName, sType) ->
                 subProps[sName] = createTypedPropertyValue(sType, "")
             }
             val varObj = ObjectInstance(name = varName, className = typeName, properties = subProps.toMap())
@@ -244,10 +245,11 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         val updatedTypes = activeWorkspace.variableTypes + (varName to typeName)
         var currentWs = activeWorkspace.copy(variableTypes = updatedTypes)
 
-        if (activeWorkspace.classDefs.containsKey(typeName) && !activeWorkspace.objects.containsKey(varName)) {
-            val subClassDef = activeWorkspace.classDefs[typeName]
+        val targetClassDef = findClassDef(typeName, activeWorkspace)
+        val isClassType = targetClassDef != null || typeName.equals("ArrayList", ignoreCase = true)
+        if (isClassType && !activeWorkspace.objects.containsKey(varName)) {
             val subProps = mutableMapOf<String, Any>()
-            subClassDef?.properties?.forEach { (sName, sType) ->
+            targetClassDef?.properties?.forEach { (sName, sType) ->
                 subProps[sName] = createTypedPropertyValue(sType, "")
             }
             val varObj = ObjectInstance(name = varName, className = typeName, properties = subProps.toMap())
@@ -444,6 +446,10 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun addOrUpdateObject(objectInstance: ObjectInstance) {
+        if (objectInstance.name.contains(".")) {
+            updateObjectPropertyWithObject(objectInstance.name, objectInstance)
+            return
+        }
         val updatedObjects = activeWorkspace.objects + (objectInstance.name to objectInstance)
         val currentWs = activeWorkspace.copy(objects = updatedObjects)
         updateCurrentWorkspace(currentWs)
@@ -473,6 +479,25 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         validateAllRulesAndRunValid()
     }
 
+    fun updateObjectPropertyWithObject(propertyPath: String, newSubObj: ObjectInstance) {
+        val updatedSim = updateObjectPropertyObject(
+            path = propertyPath,
+            newSubObj = newSubObj,
+            currentWorkspace = activeWorkspace,
+            simulation = simulation
+        )
+        val ws = updatedSim.workspaces[activeWorkspace.name] ?: activeWorkspace
+        val cleanedObjects = ws.objects - propertyPath
+        val cleanedWs = ws.copy(objects = cleanedObjects)
+        val finalSim = updatedSim.copy(workspaces = updatedSim.workspaces + (cleanedWs.name to cleanedWs))
+
+        simulation = finalSim
+        autoDetectVariables()
+        evaluateRulesForChange(propertyPath)
+        autoSaveSimulation()
+        validateAllRulesAndRunValid()
+    }
+
     fun nullifyObjectProperty(propertyPath: String) {
         val updatedSim = updateObjectPropertyPath(
             path = propertyPath,
@@ -488,7 +513,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
     fun createAndLinkSubObject(parentPath: String, propName: String, targetClassName: String) {
         val rootObjName = parentPath.split(".")[0]
         val rootObj = activeWorkspace.objects[rootObjName] ?: return
-        val targetClassDef = activeWorkspace.classDefs[targetClassName] ?: return
+        val targetClassDef = findClassDef(targetClassName, activeWorkspace) ?: return
 
         val subObjName = "${parentPath.replace(".", "_")}_$propName"
         val subObjProps = mutableMapOf<String, Any>()
@@ -808,7 +833,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
 
                                         withContext(Dispatchers.Main) {
                                             val currentWs = simulation.workspaces[currentRuleWsName] ?: currentRuleWs
-                                            val targetClassDef = currentWs.classDefs[targetClass]
+                                            val targetClassDef = findClassDef(targetClass, currentWs)
                                             val isArrayList = targetClass.equals("ArrayList", ignoreCase = true) || targetClass.equals("List", ignoreCase = true)
 
                                             val alreadyExists = if (target.contains(".")) {
@@ -1292,5 +1317,19 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
             return Value.Bool(false)
         }
         return Value.Text(trimmed)
+    }
+
+    private fun findClassDef(className: String, ws: Workspace = activeWorkspace): ClassDef? {
+        if (className.contains(".")) {
+            val parts = className.split(".")
+            if (parts.size == 2) {
+                simulation.workspaces[parts[0]]?.classDefs?.get(parts[1])?.let { return it }
+            }
+        }
+        ws.classDefs[className]?.let { return it }
+        simulation.workspaces.values.forEach { targetWs ->
+            targetWs.classDefs[className]?.let { return it }
+        }
+        return null
     }
 }

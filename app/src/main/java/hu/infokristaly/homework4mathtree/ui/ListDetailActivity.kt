@@ -5,9 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -21,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -113,6 +116,35 @@ fun ListDetailScreen(
 ) {
     var listObjState by remember { mutableStateOf(initialListObject) }
     var objectsMapState by remember { mutableStateOf(initialObjectsMap) }
+
+    val context = LocalContext.current
+
+    val listDetailLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val data = result.data ?: return@rememberLauncherForActivityResult
+            val listObject = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                data.getSerializableExtra(ListDetailActivity.EXTRA_LIST_OBJECT, ObjectInstance::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                data.getSerializableExtra(ListDetailActivity.EXTRA_LIST_OBJECT) as? ObjectInstance
+            }
+            if (listObject != null) {
+                val pathSegments = listObject.name.split(".")
+                val rootObjName = pathSegments[0]
+                val targetObj = objectsMapState[rootObjName]
+                if (targetObj != null) {
+                    val relativePath = if (pathSegments.size > 1) pathSegments.subList(1, pathSegments.size) else emptyList()
+                    if (relativePath.isNotEmpty()) {
+                        val updatedProps = updateLocalNestedObject(targetObj.properties, relativePath, listObject)
+                        val updatedObj = targetObj.copy(properties = updatedProps)
+                        objectsMapState = objectsMapState + (rootObjName to updatedObj)
+                    }
+                }
+            }
+        }
+    }
 
     var showAddItemDialog by remember { mutableStateOf(false) }
     var newItemValueInput by remember { mutableStateOf("") }
@@ -347,7 +379,7 @@ fun ListDetailScreen(
                                         }
                                     },
                                     onCreateSubObject = { pPath, pName, targetClass ->
-                                        val subClassDef = classDefsMap[targetClass]
+                                        val subClassDef = classDefsMap[targetClass] ?: classDefsMap.values.find { it.name.endsWith(".$targetClass") || it.name == targetClass }
                                         val subProps = mutableMapOf<String, Any>()
                                         subClassDef?.properties?.forEach { (sName, sType) ->
                                             subProps[sName] = createTypedPropertyValue(sType, "")
@@ -379,6 +411,15 @@ fun ListDetailScreen(
                                             val updatedObj = targetObj.copy(properties = updatedProps)
                                             objectsMapState = objectsMapState + (rootObjName to updatedObj)
                                         }
+                                    },
+                                    onOpenListEditor = { listObj ->
+                                        ListDetailActivity.launch(
+                                            context = context,
+                                            launcher = listDetailLauncher,
+                                            listObject = listObj,
+                                            classDefs = classDefsMap.values.toList(),
+                                            objects = objectsMapState.values.toList()
+                                        )
                                     }
                                 )
                             } else {
@@ -508,7 +549,8 @@ private fun resolvePropertyType(
     var foundType = "StringNode"
     for (i in relativePath.indices) {
         val seg = relativePath[i]
-        val propType = classDefsMap[currentClass]?.properties?.get(seg) ?: "StringNode"
+        val cDef = classDefsMap[currentClass] ?: classDefsMap.values.find { it.name.endsWith(".$currentClass") || it.name == currentClass }
+        val propType = cDef?.properties?.get(seg) ?: "StringNode"
         foundType = propType
         currentClass = propType
     }
