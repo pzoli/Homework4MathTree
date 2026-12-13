@@ -1738,6 +1738,7 @@ fun RecursiveObjectPropertiesEditor(
     classDefsList: Map<String, ClassDef>,
     objectsList: Map<String, ObjectInstance>,
     depth: Int = 0,
+    commitImmediate: Boolean = false,
     onPropertyCommit: (path: String, valueStr: String) -> Unit,
     onCreateSubObject: (parentPath: String, propName: String, targetClassName: String) -> Unit,
     onNullifySubObject: (path: String) -> Unit,
@@ -1852,6 +1853,7 @@ fun RecursiveObjectPropertiesEditor(
                             classDefsList = classDefsList,
                             objectsList = objectsList,
                             depth = depth + 1,
+                            commitImmediate = commitImmediate,
                             onPropertyCommit = onPropertyCommit,
                             onCreateSubObject = onCreateSubObject,
                             onNullifySubObject = onNullifySubObject,
@@ -1906,6 +1908,7 @@ fun RecursiveObjectPropertiesEditor(
                         onValueCommit = { newVal ->
                             onPropertyCommit(fullPath, newVal)
                         },
+                        commitImmediate = commitImmediate,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1923,6 +1926,7 @@ private fun VariableValueInputField(
     varName: String,
     initialValue: String,
     onValueCommit: (String) -> Unit,
+    commitImmediate: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var textState by remember(varName, initialValue) { mutableStateOf(initialValue) }
@@ -1933,7 +1937,9 @@ private fun VariableValueInputField(
         value = textState,
         onValueChange = {
             textState = it
-            onValueCommit(it)
+            if (commitImmediate) {
+                onValueCommit(it)
+            }
         },
         modifier = modifier.onFocusChanged { focusState ->
             if (isFocused && !focusState.isFocused) {

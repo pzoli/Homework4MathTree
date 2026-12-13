@@ -365,6 +365,7 @@ fun ListDetailScreen(
                                     classDefsList = classDefsMap,
                                     objectsList = objectsMapState,
                                     depth = 0,
+                                    commitImmediate = true,
                                     onPropertyCommit = { path, valStr ->
                                         val pathSegments = path.split(".")
                                         val rootObjName = pathSegments[0]

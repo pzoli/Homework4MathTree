@@ -281,6 +281,7 @@ fun ObjectInstanceEditorScreen(
                 classDefsList = classDefsMap,
                 objectsList = objectsMap,
                 depth = 0,
+                commitImmediate = true,
                 onPropertyCommit = { path, valStr ->
                     val pathSegments = path.split(".")
                     val relativePath = if (pathSegments.isNotEmpty() && pathSegments[0] == objNameInput) {
