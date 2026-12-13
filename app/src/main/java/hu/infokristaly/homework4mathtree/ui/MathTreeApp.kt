@@ -1933,6 +1933,7 @@ private fun VariableValueInputField(
         value = textState,
         onValueChange = {
             textState = it
+            onValueCommit(it)
         },
         modifier = modifier.onFocusChanged { focusState ->
             if (isFocused && !focusState.isFocused) {

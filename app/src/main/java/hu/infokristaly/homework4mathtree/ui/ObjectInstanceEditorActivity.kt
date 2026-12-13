@@ -18,6 +18,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -182,6 +183,8 @@ fun ObjectInstanceEditorScreen(
         }
     }
 
+    val focusManager = LocalFocusManager.current
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -199,6 +202,7 @@ fun ObjectInstanceEditorScreen(
                 actions = {
                     Button(
                         onClick = {
+                            focusManager.clearFocus()
                             if (objNameInput.isNotEmpty() && objClassInput.isNotEmpty()) {
                                 onSave(
                                     ObjectInstance(
@@ -347,6 +351,7 @@ fun ObjectInstanceEditorScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = {
+                        focusManager.clearFocus()
                         if (objNameInput.isNotEmpty() && objClassInput.isNotEmpty()) {
                             onSave(
                                 ObjectInstance(
