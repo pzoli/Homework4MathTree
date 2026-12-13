@@ -774,7 +774,7 @@ fun MathTreeApp(
                                 ObjectInstanceEditorActivity.launch(
                                     context = context,
                                     launcher = objectInstanceEditorLauncher,
-                                    defaultName = "újObjektum",
+                                    defaultName = "",
                                     defaultClassName = defaultClass,
                                     classDefs = classDefsList.values.toList(),
                                     objects = objectsList.values.toList()

@@ -34,7 +34,7 @@ class ObjectInstanceEditorActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val editingObjectName = intent.getStringExtra(EXTRA_EDITING_OBJECT_NAME)
-        val initialName = intent.getStringExtra(EXTRA_OBJECT_NAME) ?: "újObjektum"
+        val initialName = intent.getStringExtra(EXTRA_OBJECT_NAME) ?: ""
         val initialClassName = intent.getStringExtra(EXTRA_OBJECT_CLASS_NAME) ?: "Alma"
 
         val initialObject = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
@@ -115,7 +115,7 @@ class ObjectInstanceEditorActivity : ComponentActivity() {
             launcher: ActivityResultLauncher<Intent>,
             editingObjectName: String? = null,
             objectInstance: ObjectInstance? = null,
-            defaultName: String = "újObjektum",
+            defaultName: String = "",
             defaultClassName: String = "Alma",
             classDefs: List<ClassDef>,
             objects: List<ObjectInstance>
