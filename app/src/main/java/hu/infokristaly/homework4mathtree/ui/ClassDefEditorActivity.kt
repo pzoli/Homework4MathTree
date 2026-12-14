@@ -29,7 +29,7 @@ class ClassDefEditorActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val editingClassName = intent.getStringExtra(EXTRA_EDITING_CLASSDEF_NAME)
-        val initialName = intent.getStringExtra(EXTRA_CLASSDEF_NAME) ?: "ÚjOsztály"
+        val initialName = intent.getStringExtra(EXTRA_CLASSDEF_NAME) ?: ""
         val initialClassDef = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
             intent.getSerializableExtra(EXTRA_CLASSDEF, ClassDef::class.java)
         } else {
@@ -81,7 +81,7 @@ class ClassDefEditorActivity : ComponentActivity() {
         ) {
             val intent = Intent(context, ClassDefEditorActivity::class.java).apply {
                 putExtra(EXTRA_EDITING_CLASSDEF_NAME, editingClassName)
-                putExtra(EXTRA_CLASSDEF_NAME, classDef?.name ?: "ÚjOsztály")
+                putExtra(EXTRA_CLASSDEF_NAME, classDef?.name ?: "")
                 if (classDef != null) {
                     putExtra(EXTRA_CLASSDEF, classDef)
                 }
