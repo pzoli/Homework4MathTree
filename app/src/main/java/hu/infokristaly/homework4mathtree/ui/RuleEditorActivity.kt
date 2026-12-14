@@ -343,6 +343,10 @@ fun RuleEditorScreen(
                     onClick = { setRuleTextWithCursorAtEnd("if kosar contains \"alma\" then remove \"alma\" from kosar") },
                     label = { Text("contains & remove minta", fontSize = 11.sp) }
                 )
+                SuggestionChip(
+                    onClick = { setRuleTextWithCursorAtEnd("if x < 10 then make a toaster message \"Figyelmeztetés: x < 10!\"") },
+                    label = { Text("make a toaster message minta", fontSize = 11.sp) }
+                )
             }
 
             // EGYETLEN SZÖVEGBEVITELI MEZŐ A SZABÁLYNAK
@@ -552,6 +556,7 @@ private fun getPredictiveSuggestions(
                 "invoke ",
                 "start timer ",
                 "stop timer ",
+                "make a toaster message ",
                 "create object from ",
                 "create list ",
                 "add ",
@@ -598,6 +603,12 @@ private fun getPredictiveSuggestions(
             return filterCandidates(currentToken, workspaceTimers, workspaceListObjects, workspaceNames)
         }
 
+        // Sub-context D2: "make a toaster message "
+        if (lastClauseLower.startsWith("make a toaster message ") || lastClauseLower.startsWith("make toaster message ")) {
+            val toastCandidates = (workspaceVars + workspaceObjects + workspaceObjectPaths + allFuncCandidates + workspaceCandidates).distinct()
+            return filterCandidates(currentToken, toastCandidates, workspaceListObjects, workspaceNames)
+        }
+
         // Sub-context E: "add <expr> to " / "insert <expr> into <list> at " / "remove <expr> from "
         if (lastClauseLower.contains(" to ")) {
             return filterCandidates(currentToken, workspaceObjects + allFuncCandidates, workspaceListObjects, workspaceNames)
@@ -615,6 +626,7 @@ private fun getPredictiveSuggestions(
             "invoke ",
             "start timer ",
             "stop timer ",
+            "make a toaster message ",
             "create object from ",
             "create list ",
             "add ",
@@ -639,6 +651,7 @@ private fun getPredictiveSuggestions(
             "then invoke ",
             "then start timer ",
             "then stop timer ",
+            "then make a toaster message ",
             "then create object from ",
             "contains ",
             "and ",

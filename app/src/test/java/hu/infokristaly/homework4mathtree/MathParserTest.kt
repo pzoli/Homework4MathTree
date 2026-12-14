@@ -809,6 +809,25 @@ class MathParserTest {
     }
 
     @Test
+    fun testShowToastRuleActionParsing() {
+        val ruleText1 = "if x < 10 then make a toaster message \"Figyelmeztetés!\""
+        val rule1 = RuleParser.parseRuleText("Toast Rule 1", ruleText1)
+
+        assertEquals("x < 10", rule1.conditionExpression)
+        assertEquals(1, rule1.actions.size)
+        assertTrue(rule1.actions[0] is RuleAction.ShowToast)
+        assertEquals("\"Figyelmeztetés!\"", (rule1.actions[0] as RuleAction.ShowToast).messageExpression)
+        assertEquals(ruleText1, rule1.toRuleText())
+
+        val ruleText2 = "if temp > 30 then make a toaster message \"Túlmelegedés: \" + temp"
+        val rule2 = RuleParser.parseRuleText("Toast Rule 2", ruleText2)
+        assertEquals("temp > 30", rule2.conditionExpression)
+        assertTrue(rule2.actions[0] is RuleAction.ShowToast)
+        assertEquals("\"Túlmelegedés: \" + temp", (rule2.actions[0] as RuleAction.ShowToast).messageExpression)
+        assertEquals(ruleText2, rule2.toRuleText())
+    }
+
+    @Test
     fun testMultiActionRuleWithListAndVariableIndex() {
         val ruleText = "if i >= 0 then add \"alma\" to kosar then set kosar[i] = \"pirosAlma\" then insert \"körte\" into kosar at i + 1"
         val rule = RuleParser.parseRuleText("List Multi Action", ruleText)

@@ -303,6 +303,10 @@ sealed class RuleAction : java.io.Serializable {
         val listName: String
     ) : RuleAction()
 
+    data class ShowToast(
+        val messageExpression: String
+    ) : RuleAction()
+
     fun toActionText(): String {
         return when (this) {
             is Assignment -> "conclude that $targetVariable = $valueExpression"
@@ -315,6 +319,7 @@ sealed class RuleAction : java.io.Serializable {
             is ListRemoveAt -> "remove at $indexExpression from $listName"
             is ListSet -> if (propertyPath != null) "set $listName[$indexExpression].$propertyPath = $valueExpression" else "set $listName[$indexExpression] = $valueExpression"
             is ListClear -> "clear $listName"
+            is ShowToast -> "make a toaster message $messageExpression"
         }
     }
 }
@@ -448,6 +453,7 @@ private fun actionToJson(action: RuleAction): String {
         is RuleAction.ListRemoveAt -> "{\"type\":\"ListRemoveAt\",\"listName\":\"${escapeJson(action.listName)}\",\"indexExpression\":\"${escapeJson(action.indexExpression)}\"}"
         is RuleAction.ListSet -> "{\"type\":\"ListSet\",\"listName\":\"${escapeJson(action.listName)}\",\"indexExpression\":\"${escapeJson(action.indexExpression)}\",\"valueExpression\":\"${escapeJson(action.valueExpression)}\",\"propertyPath\":${if (action.propertyPath != null) "\"${escapeJson(action.propertyPath)}\"" else "null"}}"
         is RuleAction.ListClear -> "{\"type\":\"ListClear\",\"listName\":\"${escapeJson(action.listName)}\"}"
+        is RuleAction.ShowToast -> "{\"type\":\"ShowToast\",\"messageExpression\":\"${escapeJson(action.messageExpression)}\"}"
     }
 }
 
@@ -504,6 +510,10 @@ private fun parseRuleActionFromMap(map: Map<String, Any?>): RuleAction? {
         "ListClear" -> {
             val lName = map["listName"]?.toString() ?: ""
             RuleAction.ListClear(lName)
+        }
+        "ShowToast", "ToasterMessage", "MakeToast" -> {
+            val msgExpr = map["messageExpression"]?.toString() ?: map["text"]?.toString() ?: ""
+            RuleAction.ShowToast(msgExpr)
         }
         else -> null
     }
@@ -588,6 +598,11 @@ fun extractVariablesFromConditionAndActions(
             is RuleAction.ListClear -> {
                 if (action.listName.isNotEmpty()) {
                     refVars.add(action.listName)
+                }
+            }
+            is RuleAction.ShowToast -> {
+                if (action.messageExpression.isNotEmpty()) {
+                    refVars.addAll(parser.extractVariables(action.messageExpression, simulation = simulation))
                 }
             }
             else -> {}
@@ -713,6 +728,16 @@ object RuleParser {
             rest = rest.substring(5).trim()
         }
         val lower = rest.lowercase()
+
+        // 0. "make a toaster message <kifejezés>" / "make toaster message <kifejezés>"
+        if (lower.startsWith("make a toaster message") || lower.startsWith("make toaster message")) {
+            val prefixLen = if (lower.startsWith("make a toaster message")) 22 else 20
+            val msgExpr = rest.substring(prefixLen).trim()
+            if (msgExpr.isEmpty()) {
+                throw IllegalArgumentException("Meg kell adni az üzenetet a 'make a toaster message' után!")
+            }
+            return RuleAction.ShowToast(msgExpr)
+        }
 
         // 1. "invoke <címke> rules" / "focus on <címke>"
         if (lower.startsWith("invoke") || lower.startsWith("focus on") || lower.startsWith("focuse on")) {

@@ -387,6 +387,23 @@ if status == "reset" then clear list szamok
 
 ---
 
+### 3.8 Toaster Üzenet Megjelenítése (Make a Toaster Message)
+Egy Toast (toaster) értesítési üzenetet jelenít meg a képernyőn hosszú időintervallummal (`Toast.LENGTH_LONG`), egy megadott karakterlánc konstans vagy kiértékelt kifejezés alapján.
+* `make a toaster message <szöveg_konstans_vagy_kifejezés>`
+
+*Példák:*
+```text
+if x < 10 then make a toaster message "Figyelmeztetés: x kisebb mint 10!"
+if temp > 30 then make a toaster message "Túlmelegedés: " + temp + " °C"
+```
+
+Legenerált Android kód:
+```kotlin
+Toast.makeText(context, text, Toast.LENGTH_LONG).show();
+```
+
+---
+
 ## 4. Több Akciós (Multi-Action) Szabályok
 
 Egyetlen szabály feltételének teljesülésekor több akció is végrehajtható sorrendben, a `then` kulcsszóval elválasztva. Az akciók egymás után, szekvenciálisan futnak le.

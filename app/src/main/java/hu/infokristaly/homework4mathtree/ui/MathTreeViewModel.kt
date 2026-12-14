@@ -1,6 +1,7 @@
 package hu.infokristaly.homework4mathtree.ui
 
 import android.app.Application
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -1131,6 +1132,22 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                             }
                                         }
                                     }
+
+                                    is RuleAction.ShowToast -> {
+                                        val currentValVars = updatedVars.mapValues { parseVariableValue(it.value) }
+                                        val evaluatedVal = parser.parse(
+                                            input = action.messageExpression,
+                                            variables = currentValVars,
+                                            userFunctions = userFuncMap,
+                                            isDegreeMode = isDegreeMode,
+                                            simulation = simulation,
+                                            currentWorkspace = currentRuleWs
+                                        ).getValue()
+                                        val toastText = evaluatedVal.toDisplayString().removeSurrounding("\"").removeSurrounding("'")
+                                        withContext(Dispatchers.Main) {
+                                            Toast.makeText(getApplication(), toastText, Toast.LENGTH_LONG).show()
+                                        }
+                                    }
                                 }
                             }
 
@@ -1293,6 +1310,11 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
                 is RuleAction.ListClear -> {}
+                is RuleAction.ShowToast -> {
+                    if (action.messageExpression.isNotEmpty()) {
+                        result.addAll(parser.extractVariables(action.messageExpression, userFuncMap, simulation = simulation))
+                    }
+                }
                 else -> {}
             }
         }
