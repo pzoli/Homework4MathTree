@@ -1943,7 +1943,7 @@ private fun VariableValueInputField(
         },
         modifier = modifier.onFocusChanged { focusState ->
             if (isFocused && !focusState.isFocused) {
-                if (textState != initialValue) {
+                if (!commitImmediate && textState != initialValue) {
                     onValueCommit(textState)
                 }
             }
@@ -1957,9 +1957,6 @@ private fun VariableValueInputField(
         keyboardActions = KeyboardActions(
             onDone = {
                 focusManager.clearFocus()
-                if (textState != initialValue) {
-                    onValueCommit(textState)
-                }
             }
         )
     )
