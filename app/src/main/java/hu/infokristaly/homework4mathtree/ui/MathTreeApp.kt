@@ -275,12 +275,22 @@ fun MathTreeApp(
                 @Suppress("DEPRECATION")
                 data.getSerializableExtra(ObjectInstanceEditorActivity.EXTRA_OBJECT) as? ObjectInstance
             }
+            val returnedObjectsList = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                data.getSerializableExtra(ObjectInstanceEditorActivity.EXTRA_OBJECTS_LIST, ArrayList::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                data.getSerializableExtra(ObjectInstanceEditorActivity.EXTRA_OBJECTS_LIST) as? ArrayList<*>
+            }
+            val updatedSubObjects = returnedObjectsList?.filterIsInstance<ObjectInstance>() ?: emptyList()
 
             if (objectInstance != null) {
                 if (editingName != null && editingName != objectInstance.name) {
                     viewModel.removeObject(editingName)
                 }
                 viewModel.addOrUpdateObject(objectInstance)
+                updatedSubObjects.forEach { subObj ->
+                    viewModel.addOrUpdateObject(subObj)
+                }
             }
         }
     }

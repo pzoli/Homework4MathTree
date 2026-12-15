@@ -88,10 +88,12 @@ class ObjectInstanceEditorActivity : ComponentActivity() {
                     initialItems = initialObject?.items ?: emptyList(),
                     classDefsMap = classDefsMap,
                     objectsMap = objectsMap,
-                    onSave = { objectInstance ->
+                    onSave = { objectInstance, updatedObjects ->
+                        val finalObjectsMap = updatedObjects + (objectInstance.name to objectInstance)
                         val resultIntent = Intent().apply {
                             putExtra(EXTRA_EDITING_OBJECT_NAME, editingObjectName)
                             putExtra(EXTRA_OBJECT, objectInstance)
+                            putExtra(EXTRA_OBJECTS_LIST, ArrayList(finalObjectsMap.values))
                         }
                         setResult(Activity.RESULT_OK, resultIntent)
                         finish()
@@ -149,12 +151,13 @@ fun ObjectInstanceEditorScreen(
     initialItems: List<hu.infokristaly.homework4mathtree.model.Value> = emptyList(),
     classDefsMap: Map<String, ClassDef>,
     objectsMap: Map<String, ObjectInstance>,
-    onSave: (ObjectInstance) -> Unit,
+    onSave: (ObjectInstance, Map<String, ObjectInstance>) -> Unit,
     onCancel: () -> Unit
 ) {
     var objNameInput by remember { mutableStateOf(initialName) }
     var objClassInput by remember { mutableStateOf(initialClassName) }
     var objPropsState by remember { mutableStateOf(initialProps) }
+    var objectsMapState by remember { mutableStateOf(objectsMap) }
     val availableClassNames = remember(classDefsMap) { (listOf("ArrayList") + classDefsMap.keys).distinct() }
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -168,6 +171,16 @@ fun ObjectInstanceEditorScreen(
             } else {
                 @Suppress("DEPRECATION")
                 data.getSerializableExtra(ListDetailActivity.EXTRA_LIST_OBJECT) as? ObjectInstance
+            }
+            val returnedObjectsList = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                data.getSerializableExtra(ListDetailActivity.EXTRA_OBJECTS_LIST, ArrayList::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                data.getSerializableExtra(ListDetailActivity.EXTRA_OBJECTS_LIST) as? ArrayList<*>
+            }
+            if (returnedObjectsList != null) {
+                val returnedMap = returnedObjectsList.filterIsInstance<ObjectInstance>().associateBy { it.name }
+                objectsMapState = objectsMapState + returnedMap
             }
             if (listObject != null) {
                 val pathSegments = listObject.name.split(".")
@@ -210,7 +223,8 @@ fun ObjectInstanceEditorScreen(
                                         className = objClassInput,
                                         properties = objPropsState,
                                         items = initialItems
-                                    )
+                                    ),
+                                    objectsMapState
                                 )
                             }
                         },
@@ -279,7 +293,7 @@ fun ObjectInstanceEditorScreen(
                 properties = objPropsState,
                 className = objClassInput,
                 classDefsList = classDefsMap,
-                objectsList = objectsMap,
+                objectsList = objectsMapState,
                 depth = 0,
                 commitImmediate = true,
                 onPropertyCommit = { path, valStr ->
@@ -336,7 +350,7 @@ fun ObjectInstanceEditorScreen(
                         launcher = listDetailLauncher,
                         listObject = listObj,
                         classDefs = classDefsMap.values.toList(),
-                        objects = objectsMap.values.toList()
+                        objects = objectsMapState.values.toList()
                     )
                 }
             )
@@ -360,7 +374,8 @@ fun ObjectInstanceEditorScreen(
                                     className = objClassInput,
                                     properties = objPropsState,
                                     items = initialItems
-                                )
+                                ),
+                                objectsMapState
                             )
                         }
                     }
