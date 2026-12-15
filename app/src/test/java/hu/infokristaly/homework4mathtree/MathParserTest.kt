@@ -3,6 +3,7 @@ package hu.infokristaly.homework4mathtree
 import hu.infokristaly.homework4mathtree.model.*
 import hu.infokristaly.homework4mathtree.parser.MathExpressionParser
 import hu.infokristaly.homework4mathtree.parser.UserFunction
+import hu.infokristaly.homework4mathtree.parser.updateObjectPropertyPath
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -1044,12 +1045,143 @@ class MathParserTest {
     }
 
     @Test
-    fun testRuleReferencedVariablesIncludesActionVariables() {
+    fun testRuleReferencedVariablesOnlyIncludesConditionVariables() {
         val ruleText = "if m > 0 then conclude that F = m * g"
         val rule = RuleParser.parseRuleText("Erő számítás", ruleText)
 
-        assertTrue(rule.referencedVariables.contains("m"))
-        assertTrue(rule.referencedVariables.contains("g"))
+        assertEquals(listOf("m"), rule.referencedVariables)
+        assertFalse(rule.referencedVariables.contains("g"))
+        assertFalse(rule.referencedVariables.contains("F"))
+    }
+
+
+    @Test
+    fun testImportBetaSimulationWithConcludeThatPrefixInTargetVariable() {
+        val betaJson = """
+        {
+          "activeWorkspaceName": "Klimatizált",
+          "workspaces": [
+            {
+              "name": "Klimatizált",
+              "variables": { "faktor": "1" },
+              "variableTypes": { "faktor": "NumberNode" },
+              "functions": [],
+              "rules": [
+                {
+                  "id": "448c167c-b914-4d3b-878a-0c069956b4a5",
+                  "name": "kezdő érték",
+                  "label": "init",
+                  "conditionExpression": "true",
+                  "targetVariable": "conclude that klíma.hőmérő",
+                  "valueExpression": "30",
+                  "isUnconditional": true,
+                  "mayCauseChaining": true,
+                  "referencedVariables": [
+                    "conclude that klíma.hőmérő",
+                    "faktor",
+                    "klíma.termosztát"
+                  ],
+                  "isActive": true,
+                  "actions": [
+                    {
+                      "type": "Assignment",
+                      "targetVariable": "conclude that klíma.hőmérő",
+                      "valueExpression": "30"
+                    },
+                    {
+                      "type": "Assignment",
+                      "targetVariable": "faktor",
+                      "valueExpression": "1"
+                    },
+                    {
+                      "type": "Assignment",
+                      "targetVariable": "klíma.termosztát",
+                      "valueExpression": "25"
+                    }
+                  ]
+                }
+              ],
+              "timers": [],
+              "classDefs": [
+                {
+                  "name": "KlímaBerendezés",
+                  "properties": {
+                    "hőmérő": "NumberNode",
+                    "termosztát": "NumberNode"
+                  }
+                }
+              ],
+              "objects": [
+                {
+                  "name": "klíma",
+                  "className": "KlímaBerendezés",
+                  "properties": {
+                    "hőmérő": "0",
+                    "termosztát": "25"
+                  },
+                  "items": []
+                }
+              ]
+            }
+          ]
+        }
+        """.trimIndent()
+
+        val sim = Simulation.fromJsonString(betaJson)
+        val ws = sim.getActiveWorkspace()
+        val rule = ws.rules.first()
+
+        val action1 = rule.actions.first() as RuleAction.Assignment
+        assertEquals("klíma.hőmérő", action1.targetVariable)
+
+        val updatedSim = updateObjectPropertyPath(
+            path = action1.targetVariable,
+            newValueStr = action1.valueExpression,
+            currentWorkspace = ws,
+            simulation = sim
+        )
+
+        val tempVal = parser.parse("klíma.hőmérő", simulation = updatedSim).getValue()
+        assertEquals(30.0, tempVal.toDouble(), 0.001)
+    }
+
+    @Test
+    fun testMultiActionSequentialObjectPropertyUpdates() {
+        val classKlima = ClassDef("KlímaBerendezés", mapOf("hőmérő" to "NumberNode", "termosztát" to "NumberNode"))
+        val objKlima = ObjectInstance("klíma", "KlímaBerendezés", mapOf("hőmérő" to NumberNode(0.0), "termosztát" to NumberNode(20.0)))
+        val ws = Workspace("Klimatizált", classDefs = mapOf("KlímaBerendezés" to classKlima), objects = mapOf("klíma" to objKlima))
+        var sim = Simulation("Klimatizált", mapOf("Klimatizált" to ws))
+
+        val currentWs = sim.getActiveWorkspace()
+        sim = updateObjectPropertyPath("klíma.hőmérő", "30", currentWs, sim)
+        val freshWs1 = sim.getActiveWorkspace()
+        sim = updateObjectPropertyPath("klíma.termosztát", "25", freshWs1, sim)
+
+        val freshWs2 = sim.getActiveWorkspace()
+        val tempNode = parser.parse("klíma.hőmérő", currentWorkspace = freshWs2, simulation = sim)
+        val termNode = parser.parse("klíma.termosztát", currentWorkspace = freshWs2, simulation = sim)
+
+        assertEquals(30.0, tempNode.getValue().toDouble(), 0.001)
+        assertEquals(25.0, termNode.getValue().toDouble(), 0.001)
+    }
+
+    @Test
+    fun testSimulationPrettyPrintJson() {
+        val classKlima = ClassDef("KlímaBerendezés", mapOf("hőmérő" to "NumberNode"))
+        val objKlima = ObjectInstance("klíma", "KlímaBerendezés", mapOf("hőmérő" to NumberNode(30.0)))
+        val ws = Workspace("Klimatizált", classDefs = mapOf("KlímaBerendezés" to classKlima), objects = mapOf("klíma" to objKlima))
+        val sim = Simulation("Klimatizált", mapOf("Klimatizált" to ws))
+
+        val json = sim.toJsonString()
+        assertTrue(json.contains("\n"))
+        assertTrue(json.contains("  \"activeWorkspaceName\""))
+
+        val reloadedSim = Simulation.fromJsonString(json)
+        val reloadedWs = reloadedSim.getActiveWorkspace()
+        val tempVal = parser.parse("klíma.hőmérő", currentWorkspace = reloadedWs, simulation = reloadedSim).getValue()
+        assertEquals(30.0, tempVal.toDouble(), 0.001)
     }
 }
+
+
 

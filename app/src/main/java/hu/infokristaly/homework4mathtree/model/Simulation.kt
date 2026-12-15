@@ -9,14 +9,10 @@ import java.util.UUID
  */
 data class ClassDef(
     val name: String,                            // Osztály neve (pl. "Alma", "Almafa")
-    val properties: Map<String, String> = emptyMap() // Mezőnév -> Típusnév (pl. "szín" -> "StringNode", "súly" -> "NumberNode", "almák" -> "Alma")
+    val properties: Map<String, String> = emptyMap() // Mezőnév -> Típusnév
 ) : java.io.Serializable {
-    fun toJsonString(): String {
-        val propsStr = properties.toMap().entries.joinToString(",") { (k, v) ->
-            "\"${escapeJson(k)}\":\"${escapeJson(v)}\""
-        }
-        return "{\"name\":\"${escapeJson(name)}\",\"properties\":{$propsStr}}"
-    }
+
+    fun toJsonString(): String = SimulationJsonSerializer.classDefToJson(this)
 
     companion object {
         @Suppress("UNCHECKED_CAST")
@@ -33,29 +29,16 @@ data class ClassDef(
 
 /**
  * Objektum Példány (ObjectInstance) adatmodell:
- * Egy ClassDef alapján létrejött példány a mezők konkrét gépelt értékeivel (NumberNode, BooleanNode, StringNode, beágyazott ObjectInstance).
+ * Egy ClassDef alapján létrejött példány a mezők konkrét gépelt értékeivel.
  */
 data class ObjectInstance(
     val name: String,                            // Objektum neve (pl. "zöldAlma", "zöldAlmafa", "kosar")
     val className: String,                       // Az Osztály (ClassDef) neve (pl. "Alma", "ArrayList")
     val properties: Map<String, Any> = emptyMap(), // Mezőnév -> Típusos Érték
-    val items: List<Value> = emptyList()         // Lista típusú objektumok (pl. ArrayList) elemei
+    val items: List<Value> = emptyList()         // Lista típusú objektumok elemei
 ) : java.io.Serializable {
-    fun toJsonString(): String {
-        val propsStr = properties.toMap().entries.joinToString(",") { (k, v) ->
-            val valStr = when (v) {
-                is ObjectInstance -> v.toJsonString()
-                is ExpressionNode -> "\"${escapeJson(v.getValue().toDisplayString())}\""
-                is Value -> "\"${escapeJson(v.toDisplayString())}\""
-                else -> "\"${escapeJson(v.toString())}\""
-            }
-            "\"${escapeJson(k)}\":$valStr"
-        }
-        val itemsStr = items.joinToString(",") { item ->
-            "\"${escapeJson(item.toDisplayString())}\""
-        }
-        return "{\"name\":\"${escapeJson(name)}\",\"className\":\"${escapeJson(className)}\",\"properties\":{$propsStr},\"items\":[$itemsStr]}"
-    }
+
+    fun toJsonString(): String = SimulationJsonSerializer.objectInstanceToJson(this)
 
     companion object {
         @Suppress("UNCHECKED_CAST")
@@ -86,150 +69,80 @@ data class ObjectInstance(
     }
 }
 
-/**
- * Segédfüggvények a típusos tulajdonság értékek példányosításához és megjelenítéséhez.
- */
-fun createTypedPropertyValue(propType: String, inputStr: String): Any {
-    val trimmed = inputStr.trim()
-    return when (propType) {
-        "NumberNode" -> {
-            val num = trimmed.toDoubleOrNull() ?: 0.0
-            NumberNode(num)
-        }
-        "BooleanNode" -> {
-            val b = trimmed.lowercase() == "true" || trimmed.lowercase() == "igaz" || trimmed == "1"
-            BooleanNode(b)
-        }
-        "StringNode" -> {
-            val str = trimmed.removeSurrounding("\"").removeSurrounding("'")
-            StringNode(str)
-        }
-        "VariableNode" -> {
-            VariableNode(trimmed, Value.Text(trimmed))
-        }
-        else -> {
-            StringNode(trimmed.removeSurrounding("\"").removeSurrounding("'"))
-        }
-    }
-}
+// Delegation functions for backward compatibility with existing codebase
+fun createTypedPropertyValue(propType: String, inputStr: String): Any =
+    ObjectPropertyResolver.createTypedPropertyValue(propType, inputStr)
 
-fun parseVariableValue(inputStr: String): Value {
-    val trimmed = inputStr.trim()
-    if ((trimmed.startsWith("\"") && trimmed.endsWith("\"")) ||
-        (trimmed.startsWith("'") && trimmed.endsWith("'"))
-    ) {
-        return Value.Text(trimmed.substring(1, trimmed.length - 1))
-    }
-    val num = trimmed.toDoubleOrNull()
-    if (num != null) {
-        return Value.Number(num)
-    }
-    if (trimmed.equals("true", ignoreCase = true) || trimmed.equals("igaz", ignoreCase = true)) {
-        return Value.Bool(true)
-    }
-    if (trimmed.equals("false", ignoreCase = true) || trimmed.equals("hamis", ignoreCase = true)) {
-        return Value.Bool(false)
-    }
-    return Value.Text(trimmed)
-}
+fun parseVariableValue(inputStr: String): Value =
+    ObjectPropertyResolver.parseVariableValue(inputStr)
 
 fun updateLocalNestedObject(
     props: Map<String, Any>,
     pathSegments: List<String>,
     createdSubObj: ObjectInstance
-): Map<String, Any> {
-    if (pathSegments.isEmpty()) return props
-    val head = pathSegments[0]
-    if (pathSegments.size == 1) {
-        return props + (head to createdSubObj)
-    } else {
-        val childVal = props[head]
-        val childObj: ObjectInstance = when (childVal) {
-            is ObjectInstance -> childVal
-            else -> ObjectInstance(name = head, className = "ClassDef", properties = emptyMap())
-        }
-        val updatedChildProps = updateLocalNestedObject(childObj.properties, pathSegments.subList(1, pathSegments.size), createdSubObj)
-        val updatedChildObj = childObj.copy(properties = updatedChildProps)
-        return props + (head to updatedChildObj)
-    }
-}
+): Map<String, Any> = ObjectPropertyResolver.updateLocalNestedObject(props, pathSegments, createdSubObj)
 
 fun updateLocalNestedPropertyValue(
     props: Map<String, Any>,
     pathSegments: List<String>,
     newValue: Any
-): Map<String, Any> {
-    if (pathSegments.isEmpty()) return props
-    val head = pathSegments[0]
-    if (pathSegments.size == 1) {
-        return props + (head to newValue)
-    } else {
-        val childVal = props[head]
-        val childObj: ObjectInstance = when (childVal) {
-            is ObjectInstance -> childVal
-            else -> ObjectInstance(name = head, className = "ClassDef", properties = emptyMap())
-        }
-        val updatedChildProps = updateLocalNestedPropertyValue(childObj.properties, pathSegments.subList(1, pathSegments.size), newValue)
-        val updatedChildObj = childObj.copy(properties = updatedChildProps)
-        return props + (head to updatedChildObj)
-    }
-}
+): Map<String, Any> = ObjectPropertyResolver.updateLocalNestedPropertyValue(props, pathSegments, newValue)
 
-fun getPropertyValueAsString(propValue: Any?): String {
-    return when (propValue) {
-        is ObjectInstance -> {
-            if (propValue.className.equals("ArrayList", ignoreCase = true) || propValue.className.equals("List", ignoreCase = true)) {
-                "[${propValue.items.joinToString(", ") { it.toDisplayString() }}]"
-            } else {
-                propValue.name
-            }
-        }
-        is ExpressionNode -> propValue.getValue().toDisplayString()
-        is Value -> propValue.toDisplayString()
-        is Number -> propValue.toString()
-        is Boolean -> propValue.toString()
-        else -> propValue?.toString() ?: ""
-    }
-}
+fun getPropertyValueAsString(propValue: Any?): String =
+    ObjectPropertyResolver.getPropertyValueAsString(propValue)
 
-fun getPropertyValueAsValue(propValue: Any?): Value {
-    return when (propValue) {
-        is ObjectInstance -> {
-            if (propValue.className.equals("ArrayList", ignoreCase = true) || propValue.className.equals("List", ignoreCase = true)) {
-                Value.ListValue(propValue.items.toList())
-            } else {
-                Value.Text(propValue.name)
-            }
-        }
-        is ExpressionNode -> propValue.getValue()
-        is Value -> propValue
-        is Number -> Value.Number(propValue.toDouble())
-        is Boolean -> Value.Bool(propValue)
-        is String -> parseVariableValue(propValue)
-        else -> Value.Text(propValue?.toString() ?: "")
+fun getPropertyValueAsValue(propValue: Any?): Value =
+    ObjectPropertyResolver.getPropertyValueAsValue(propValue)
+
+/**
+ * Eltávolítja a nem kívánt kulcsszó-előtagokat ("conclude that", "conclude", "set", "property", "variable") a célváltozó nevéről.
+ */
+fun cleanTargetVariable(rawTarget: String): String {
+    var trimmed = rawTarget.trim()
+    var lower = trimmed.lowercase()
+
+    if (lower.startsWith("conclude that ")) {
+        trimmed = trimmed.substring(14).trim()
+        lower = trimmed.lowercase()
+    } else if (lower.startsWith("conclude that")) {
+        trimmed = trimmed.substring(13).trim()
+        lower = trimmed.lowercase()
+    } else if (lower.startsWith("conclude ")) {
+        trimmed = trimmed.substring(9).trim()
+        lower = trimmed.lowercase()
+    } else if (lower.startsWith("conclude")) {
+        trimmed = trimmed.substring(8).trim()
+        lower = trimmed.lowercase()
     }
+
+    if (lower.startsWith("set ")) {
+        trimmed = trimmed.substring(4).trim()
+        lower = trimmed.lowercase()
+    }
+
+    if (lower.startsWith("property ")) {
+        trimmed = trimmed.substring(9).trim()
+        lower = trimmed.lowercase()
+    } else if (lower.startsWith("variable ")) {
+        trimmed = trimmed.substring(9).trim()
+        lower = trimmed.lowercase()
+    }
+
+    return trimmed
 }
 
 /**
- * Megnevezett Időzítő (Timer) osztály:
- * Meghatározott időközönként (intervalMillis) beteszi a megadott címkével (targetLabel) ellátott szabályokat a Process Queue-ba.
+ * Megnevezett Időzítő (Timer) osztály.
  */
 data class Timer(
     val id: String = UUID.randomUUID().toString(),
     val name: String,                            // Időzítő neve (pl. "Klíma Időzítő")
     val targetLabel: String,                     // Cél szabály címke (pl. "Klíma")
-    val intervalMillis: Long = 2000L,            // Időköz milliszekundumban (pl. 2000 ms = 2 mp)
+    val intervalMillis: Long = 2000L,            // Időköz milliszekundumban
     val isRunning: Boolean = false               // Aktív-e az időzítő
 ) : java.io.Serializable {
-    fun toJsonString(): String {
-        return "{" +
-            "\"id\":\"${escapeJson(id)}\"," +
-            "\"name\":\"${escapeJson(name)}\"," +
-            "\"targetLabel\":\"${escapeJson(targetLabel)}\"," +
-            "\"intervalMillis\":$intervalMillis," +
-            "\"isRunning\":$isRunning" +
-            "}"
-    }
+
+    fun toJsonString(): String = SimulationJsonSerializer.timerToJson(this)
 
     companion object {
         fun fromMap(map: Map<String, Any?>): Timer {
@@ -245,67 +158,20 @@ data class Timer(
 }
 
 /**
- * Egy szabály akciója (következménye):
- * - Értékadás: conclude that <targetVariable> = <valueExpression>
- * - Fókusz / Invokáció: invoke <focusLabel> rules
- * - Időzítő állapotváltás: start/stop timer <timerName>
- * - Objektum példányosítás: create object from <className> into <target>
+ * Egy szabály akciója (következménye).
  */
 sealed class RuleAction : java.io.Serializable {
-    data class Assignment(
-        val targetVariable: String,
-        val valueExpression: String
-    ) : RuleAction()
-
-    data class Focus(
-        val focusLabel: String
-    ) : RuleAction()
-
-    data class TimerAction(
-        val action: String, // "start" or "stop"
-        val timerName: String
-    ) : RuleAction()
-
-    data class CreateObject(
-        val className: String,
-        val target: String
-    ) : RuleAction()
-
-    data class ListAdd(
-        val listName: String,
-        val valueExpression: String
-    ) : RuleAction()
-
-    data class ListInsert(
-        val listName: String,
-        val indexExpression: String,
-        val valueExpression: String
-    ) : RuleAction()
-
-    data class ListRemove(
-        val listName: String,
-        val valueExpression: String
-    ) : RuleAction()
-
-    data class ListRemoveAt(
-        val listName: String,
-        val indexExpression: String
-    ) : RuleAction()
-
-    data class ListSet(
-        val listName: String,
-        val indexExpression: String,
-        val valueExpression: String,
-        val propertyPath: String? = null
-    ) : RuleAction()
-
-    data class ListClear(
-        val listName: String
-    ) : RuleAction()
-
-    data class ShowToast(
-        val messageExpression: String
-    ) : RuleAction()
+    data class Assignment(val targetVariable: String, val valueExpression: String) : RuleAction()
+    data class Focus(val focusLabel: String) : RuleAction()
+    data class TimerAction(val action: String, val timerName: String) : RuleAction()
+    data class CreateObject(val className: String, val target: String) : RuleAction()
+    data class ListAdd(val listName: String, val valueExpression: String) : RuleAction()
+    data class ListInsert(val listName: String, val indexExpression: String, val valueExpression: String) : RuleAction()
+    data class ListRemove(val listName: String, val valueExpression: String) : RuleAction()
+    data class ListRemoveAt(val listName: String, val indexExpression: String) : RuleAction()
+    data class ListSet(val listName: String, val indexExpression: String, val valueExpression: String, val propertyPath: String? = null) : RuleAction()
+    data class ListClear(val listName: String) : RuleAction()
+    data class ShowToast(val messageExpression: String) : RuleAction()
 
     fun toActionText(): String {
         return when (this) {
@@ -325,22 +191,20 @@ sealed class RuleAction : java.io.Serializable {
 }
 
 /**
- * Szabály (Rule) adatmodell:
- * Támogatja egy vagy több akció (következmény) sorrendi összefűzését 'then' kulcsszóval.
+ * Szabály (Rule) adatmodell.
  */
 data class Rule(
     val id: String = UUID.randomUUID().toString(),
-    val name: String,                            // Szabály neve (pl. "Szabály 1")
-    val label: String = "Alapértelmezett",        // Címke (pl. "init", "Teszt", "Klíma")
-    val conditionExpression: String,             // Feltétel kifejezés (pl. "x1 <= 10")
-    val actions: List<RuleAction> = emptyList(), // Akciók listája sorrendben
-    val isUnconditional: Boolean = false,        // true esetén feltétel nélküli szabály
-    val mayCauseChaining: Boolean = true,        // Szabályozza, hogy az értékadás indítson-e újabb szabály kiértékelést
-    val referencedVariables: List<String> = emptyList(), // A feltételben (condition) hivatkozott változók
+    val name: String,
+    val label: String = "Alapértelmezett",
+    val conditionExpression: String,
+    val actions: List<RuleAction> = emptyList(),
+    val isUnconditional: Boolean = false,
+    val mayCauseChaining: Boolean = true,
+    val referencedVariables: List<String> = emptyList(),
     val isActive: Boolean = true
 ) : java.io.Serializable {
 
-    // Visszafelé kompatibilitás segéd-getterek
     val targetVariable: String get() = (actions.firstOrNull { it is RuleAction.Assignment } as? RuleAction.Assignment)?.targetVariable ?: ""
     val valueExpression: String get() = (actions.firstOrNull { it is RuleAction.Assignment } as? RuleAction.Assignment)?.valueExpression ?: ""
     val focusLabel: String? get() = (actions.firstOrNull { it is RuleAction.Focus } as? RuleAction.Focus)?.focusLabel
@@ -353,9 +217,6 @@ data class Rule(
     val isTimerActionRule: Boolean get() = actions.any { it is RuleAction.TimerAction }
     val isCreateObjectRule: Boolean get() = actions.any { it is RuleAction.CreateObject }
 
-    /**
-     * Visszaadja a szabály teljes szöveges formátumát.
-     */
     fun toRuleText(): String {
         val actionsStr = if (actions.isEmpty()) {
             "conclude that $targetVariable = $valueExpression"
@@ -369,24 +230,7 @@ data class Rule(
         }
     }
 
-    fun toJsonString(): String {
-        val actionsJson = actions.joinToString(",") { actionToJson(it) }
-        val refVarsStr = referencedVariables.toList().joinToString(",") { "\"${escapeJson(it)}\"" }
-
-        return "{" +
-            "\"id\":\"${escapeJson(id)}\"," +
-            "\"name\":\"${escapeJson(name)}\"," +
-            "\"label\":\"${escapeJson(label)}\"," +
-            "\"conditionExpression\":\"${escapeJson(conditionExpression)}\"," +
-            "\"targetVariable\":\"${escapeJson(targetVariable)}\"," +
-            "\"valueExpression\":\"${escapeJson(valueExpression)}\"," +
-            "\"isUnconditional\":$isUnconditional," +
-            "\"mayCauseChaining\":$mayCauseChaining," +
-            "\"referencedVariables\":[$refVarsStr]," +
-            "\"isActive\":$isActive," +
-            "\"actions\":[$actionsJson]" +
-            "}"
-    }
+    fun toJsonString(): String = SimulationJsonSerializer.ruleToJson(this)
 
     companion object {
         @Suppress("UNCHECKED_CAST")
@@ -412,19 +256,17 @@ data class Rule(
                 val cTarget = map["createObjectTarget"]?.toString()
 
                 if (!cClass.isNullOrEmpty() && !cTarget.isNullOrEmpty()) {
-                    actionsList.add(RuleAction.CreateObject(cClass, cTarget))
+                    actionsList.add(RuleAction.CreateObject(cClass, cleanTargetVariable(cTarget)))
                 } else if (!tAction.isNullOrEmpty() && !tName.isNullOrEmpty()) {
                     actionsList.add(RuleAction.TimerAction(tAction, tName))
                 } else if (!fLabel.isNullOrEmpty()) {
                     actionsList.add(RuleAction.Focus(fLabel))
                 } else if (tVar.isNotEmpty()) {
-                    actionsList.add(RuleAction.Assignment(tVar, vExpr))
+                    actionsList.add(RuleAction.Assignment(cleanTargetVariable(tVar), vExpr))
                 }
             }
 
-            val refVarsFromMap = (map["referencedVariables"] as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
-            val extracted = extractVariablesFromConditionAndActions(cond, actionsList)
-            val refVars = (refVarsFromMap + extracted).distinct()
+            val extractedCondVars = extractVariablesFromCondition(cond, null)
 
             return Rule(
                 id = map["id"]?.toString() ?: UUID.randomUUID().toString(),
@@ -434,26 +276,10 @@ data class Rule(
                 actions = actionsList.toList(),
                 isUnconditional = map["isUnconditional"] as? Boolean ?: false,
                 mayCauseChaining = map["mayCauseChaining"] as? Boolean ?: true,
-                referencedVariables = refVars,
+                referencedVariables = extractedCondVars,
                 isActive = map["isActive"] as? Boolean ?: true
             )
         }
-    }
-}
-
-private fun actionToJson(action: RuleAction): String {
-    return when (action) {
-        is RuleAction.Assignment -> "{\"type\":\"Assignment\",\"targetVariable\":\"${escapeJson(action.targetVariable)}\",\"valueExpression\":\"${escapeJson(action.valueExpression)}\"}"
-        is RuleAction.Focus -> "{\"type\":\"Focus\",\"focusLabel\":\"${escapeJson(action.focusLabel)}\"}"
-        is RuleAction.TimerAction -> "{\"type\":\"TimerAction\",\"action\":\"${escapeJson(action.action)}\",\"timerName\":\"${escapeJson(action.timerName)}\"}"
-        is RuleAction.CreateObject -> "{\"type\":\"CreateObject\",\"className\":\"${escapeJson(action.className)}\",\"target\":\"${escapeJson(action.target)}\"}"
-        is RuleAction.ListAdd -> "{\"type\":\"ListAdd\",\"listName\":\"${escapeJson(action.listName)}\",\"valueExpression\":\"${escapeJson(action.valueExpression)}\"}"
-        is RuleAction.ListInsert -> "{\"type\":\"ListInsert\",\"listName\":\"${escapeJson(action.listName)}\",\"indexExpression\":\"${escapeJson(action.indexExpression)}\",\"valueExpression\":\"${escapeJson(action.valueExpression)}\"}"
-        is RuleAction.ListRemove -> "{\"type\":\"ListRemove\",\"listName\":\"${escapeJson(action.listName)}\",\"valueExpression\":\"${escapeJson(action.valueExpression)}\"}"
-        is RuleAction.ListRemoveAt -> "{\"type\":\"ListRemoveAt\",\"listName\":\"${escapeJson(action.listName)}\",\"indexExpression\":\"${escapeJson(action.indexExpression)}\"}"
-        is RuleAction.ListSet -> "{\"type\":\"ListSet\",\"listName\":\"${escapeJson(action.listName)}\",\"indexExpression\":\"${escapeJson(action.indexExpression)}\",\"valueExpression\":\"${escapeJson(action.valueExpression)}\",\"propertyPath\":${if (action.propertyPath != null) "\"${escapeJson(action.propertyPath)}\"" else "null"}}"
-        is RuleAction.ListClear -> "{\"type\":\"ListClear\",\"listName\":\"${escapeJson(action.listName)}\"}"
-        is RuleAction.ShowToast -> "{\"type\":\"ShowToast\",\"messageExpression\":\"${escapeJson(action.messageExpression)}\"}"
     }
 }
 
@@ -463,7 +289,7 @@ private fun parseRuleActionFromMap(map: Map<String, Any?>): RuleAction? {
         "Assignment" -> {
             val tVar = map["targetVariable"]?.toString() ?: ""
             val vExpr = map["valueExpression"]?.toString() ?: ""
-            RuleAction.Assignment(tVar, vExpr)
+            RuleAction.Assignment(cleanTargetVariable(tVar), vExpr)
         }
         "Focus" -> {
             val fLabel = map["focusLabel"]?.toString() ?: ""
@@ -477,39 +303,39 @@ private fun parseRuleActionFromMap(map: Map<String, Any?>): RuleAction? {
         "CreateObject" -> {
             val cName = map["className"]?.toString() ?: ""
             val target = map["target"]?.toString() ?: ""
-            RuleAction.CreateObject(cName, target)
+            RuleAction.CreateObject(cName, cleanTargetVariable(target))
         }
         "ListAdd" -> {
             val lName = map["listName"]?.toString() ?: ""
             val vExpr = map["valueExpression"]?.toString() ?: ""
-            RuleAction.ListAdd(lName, vExpr)
+            RuleAction.ListAdd(cleanTargetVariable(lName), vExpr)
         }
         "ListInsert" -> {
             val lName = map["listName"]?.toString() ?: ""
             val idxExpr = map["indexExpression"]?.toString() ?: "0"
             val vExpr = map["valueExpression"]?.toString() ?: ""
-            RuleAction.ListInsert(lName, idxExpr, vExpr)
+            RuleAction.ListInsert(cleanTargetVariable(lName), idxExpr, vExpr)
         }
         "ListRemove" -> {
             val lName = map["listName"]?.toString() ?: ""
             val vExpr = map["valueExpression"]?.toString() ?: ""
-            RuleAction.ListRemove(lName, vExpr)
+            RuleAction.ListRemove(cleanTargetVariable(lName), vExpr)
         }
         "ListRemoveAt" -> {
             val lName = map["listName"]?.toString() ?: ""
             val idxExpr = map["indexExpression"]?.toString() ?: "0"
-            RuleAction.ListRemoveAt(lName, idxExpr)
+            RuleAction.ListRemoveAt(cleanTargetVariable(lName), idxExpr)
         }
         "ListSet" -> {
             val lName = map["listName"]?.toString() ?: ""
             val idxExpr = map["indexExpression"]?.toString() ?: "0"
             val vExpr = map["valueExpression"]?.toString() ?: ""
             val pPath = map["propertyPath"]?.toString()
-            RuleAction.ListSet(lName, idxExpr, vExpr, pPath)
+            RuleAction.ListSet(cleanTargetVariable(lName), idxExpr, vExpr, pPath)
         }
         "ListClear" -> {
             val lName = map["listName"]?.toString() ?: ""
-            RuleAction.ListClear(lName)
+            RuleAction.ListClear(cleanTargetVariable(lName))
         }
         "ShowToast", "ToasterMessage", "MakeToast" -> {
             val msgExpr = map["messageExpression"]?.toString() ?: map["text"]?.toString() ?: ""
@@ -520,101 +346,32 @@ private fun parseRuleActionFromMap(map: Map<String, Any?>): RuleAction? {
 }
 
 /**
- * Kinyeri egy szabály feltételében és akcióiban hivatkozott összes változó, objektum és tulajdonság nevét.
+ * Kinyeri egy szabály feltételében (condition) hivatkozott összes változó, objektum és tulajdonság nevét.
+ * A következmény (actions) részben szereplő elemek szándékosan NEM kerülnek bele,
+ * így a szabály kizárólag a feltételében szereplő elemek változásakor értékelődik ki.
  */
+fun extractVariablesFromCondition(
+    condition: String,
+    simulation: Simulation? = null
+): List<String> {
+    if (condition.isEmpty() || condition.equals("true", ignoreCase = true)) {
+        return emptyList()
+    }
+    val parser = MathExpressionParser()
+    return parser.extractVariables(condition, simulation = simulation)
+        .map { cleanTargetVariable(it) }
+        .distinct()
+}
+
+/** Delegáló függvény a visszamenőleges kompatibilitás érdekében */
 fun extractVariablesFromConditionAndActions(
     condition: String,
     actions: List<RuleAction>,
     simulation: Simulation? = null
-): List<String> {
-    val parser = MathExpressionParser()
-    val refVars = mutableSetOf<String>()
-
-    if (condition.isNotEmpty() && !condition.equals("true", ignoreCase = true)) {
-        refVars.addAll(parser.extractVariables(condition, simulation = simulation))
-    }
-
-    for (action in actions) {
-        when (action) {
-            is RuleAction.Assignment -> {
-                if (action.targetVariable.isNotEmpty()) {
-                    refVars.add(action.targetVariable)
-                }
-                if (action.valueExpression.isNotEmpty()) {
-                    refVars.addAll(parser.extractVariables(action.valueExpression, simulation = simulation))
-                }
-            }
-            is RuleAction.CreateObject -> {
-                if (action.target.isNotEmpty()) {
-                    refVars.add(action.target)
-                }
-            }
-            is RuleAction.ListAdd -> {
-                if (action.listName.isNotEmpty()) {
-                    refVars.add(action.listName)
-                }
-                if (action.valueExpression.isNotEmpty()) {
-                    refVars.addAll(parser.extractVariables(action.valueExpression, simulation = simulation))
-                }
-            }
-            is RuleAction.ListInsert -> {
-                if (action.listName.isNotEmpty()) {
-                    refVars.add(action.listName)
-                }
-                if (action.indexExpression.isNotEmpty()) {
-                    refVars.addAll(parser.extractVariables(action.indexExpression, simulation = simulation))
-                }
-                if (action.valueExpression.isNotEmpty()) {
-                    refVars.addAll(parser.extractVariables(action.valueExpression, simulation = simulation))
-                }
-            }
-            is RuleAction.ListRemove -> {
-                if (action.listName.isNotEmpty()) {
-                    refVars.add(action.listName)
-                }
-                if (action.valueExpression.isNotEmpty()) {
-                    refVars.addAll(parser.extractVariables(action.valueExpression, simulation = simulation))
-                }
-            }
-            is RuleAction.ListRemoveAt -> {
-                if (action.listName.isNotEmpty()) {
-                    refVars.add(action.listName)
-                }
-                if (action.indexExpression.isNotEmpty()) {
-                    refVars.addAll(parser.extractVariables(action.indexExpression, simulation = simulation))
-                }
-            }
-            is RuleAction.ListSet -> {
-                if (action.listName.isNotEmpty()) {
-                    refVars.add(action.listName)
-                }
-                if (action.indexExpression.isNotEmpty()) {
-                    refVars.addAll(parser.extractVariables(action.indexExpression, simulation = simulation))
-                }
-                if (action.valueExpression.isNotEmpty()) {
-                    refVars.addAll(parser.extractVariables(action.valueExpression, simulation = simulation))
-                }
-            }
-            is RuleAction.ListClear -> {
-                if (action.listName.isNotEmpty()) {
-                    refVars.add(action.listName)
-                }
-            }
-            is RuleAction.ShowToast -> {
-                if (action.messageExpression.isNotEmpty()) {
-                    refVars.addAll(parser.extractVariables(action.messageExpression, simulation = simulation))
-                }
-            }
-            else -> {}
-        }
-    }
-
-    return refVars.toList()
-}
+): List<String> = extractVariablesFromCondition(condition, simulation)
 
 /**
  * Szöveges Rule Parser: leképezi a szöveges szabályokat Rule objektummá.
- * Támogatja több 'then' akció sorrendi összefűzését.
  */
 object RuleParser {
     fun parseRuleText(
@@ -629,7 +386,6 @@ object RuleParser {
     ): Rule {
         val normalizedText = text.replace("“", "\"").replace("”", "\"").replace("‘", "'").replace("’", "'").trim()
         val lower = normalizedText.lowercase()
-        val parser = MathExpressionParser()
 
         val isUnconditional = lower.startsWith("unconditionally")
         val (condition, actionsText) = if (isUnconditional) {
@@ -660,8 +416,7 @@ object RuleParser {
         }
 
         val parsedActions = clauseStrings.map { parseSingleActionClause(it) }
-
-        val refVars = extractVariablesFromConditionAndActions(condition, parsedActions, simulation)
+        val refVars = extractVariablesFromCondition(condition, simulation)
 
         return Rule(
             id = id,
@@ -729,7 +484,6 @@ object RuleParser {
         }
         val lower = rest.lowercase()
 
-        // 0. "make a toaster message <kifejezés>" / "make toaster message <kifejezés>"
         if (lower.startsWith("make a toaster message") || lower.startsWith("make toaster message")) {
             val prefixLen = if (lower.startsWith("make a toaster message")) 22 else 20
             val msgExpr = rest.substring(prefixLen).trim()
@@ -739,7 +493,6 @@ object RuleParser {
             return RuleAction.ShowToast(msgExpr)
         }
 
-        // 1. "invoke <címke> rules" / "focus on <címke>"
         if (lower.startsWith("invoke") || lower.startsWith("focus on") || lower.startsWith("focuse on")) {
             var labelPart = if (lower.startsWith("invoke")) {
                 rest.substring(6).trim()
@@ -757,7 +510,6 @@ object RuleParser {
             return RuleAction.Focus(labelPart)
         }
 
-        // 2. "start timer <név>" / "stop timer <név>"
         if (lower.startsWith("start timer") || lower.startsWith("stop timer") ||
             lower.startsWith("start") || lower.startsWith("stop")
         ) {
@@ -774,7 +526,6 @@ object RuleParser {
             return RuleAction.TimerAction(action, tName)
         }
 
-        // 3. "create object from <Class> into <target>"
         if (lower.startsWith("create object") || lower.startsWith("create object from")) {
             var createRest = rest
             if (lower.startsWith("create object from ")) {
@@ -805,20 +556,18 @@ object RuleParser {
                 throw IllegalArgumentException("Hiányzó cél változó vagy tulajdonság név az 'into' után!")
             }
 
-            return RuleAction.CreateObject(classNamePart, targetPart)
+            return RuleAction.CreateObject(classNamePart, cleanTargetVariable(targetPart))
         }
 
-        // 4. "create list <név>" / "create arraylist <név>"
         if (lower.startsWith("create list ") || lower.startsWith("create arraylist ")) {
             val prefixLen = if (lower.startsWith("create list ")) 12 else 17
             val listName = rest.substring(prefixLen).trim()
             if (listName.isEmpty()) {
                 throw IllegalArgumentException("Meg kell adni a lista nevét a 'create list' után!")
             }
-            return RuleAction.CreateObject("ArrayList", listName)
+            return RuleAction.CreateObject("ArrayList", cleanTargetVariable(listName))
         }
 
-        // 5. "add <kifejezés> to <lista>" / "add <kifejezés> to list <lista>"
         if (lower.startsWith("add ")) {
             val toIndex = lower.lastIndexOf(" to ")
             if (toIndex != -1 && toIndex > 4) {
@@ -828,12 +577,11 @@ object RuleParser {
                     listPart = listPart.substring(5).trim()
                 }
                 if (valExpr.isNotEmpty() && listPart.isNotEmpty()) {
-                    return RuleAction.ListAdd(listPart, valExpr)
+                    return RuleAction.ListAdd(cleanTargetVariable(listPart), valExpr)
                 }
             }
         }
 
-        // 6. "insert <kifejezés> into <lista> at <indexKifejezés>"
         if (lower.startsWith("insert ")) {
             val intoIndex = lower.indexOf(" into ")
             val atIndex = lower.lastIndexOf(" at ")
@@ -848,12 +596,11 @@ object RuleParser {
                     indexExpr = indexExpr.substring(6).trim()
                 }
                 if (valExpr.isNotEmpty() && listPart.isNotEmpty() && indexExpr.isNotEmpty()) {
-                    return RuleAction.ListInsert(listPart, indexExpr, valExpr)
+                    return RuleAction.ListInsert(cleanTargetVariable(listPart), indexExpr, valExpr)
                 }
             }
         }
 
-        // 7. "remove at <indexKifejezés> from <lista>"
         if (lower.startsWith("remove at ")) {
             val fromIndex = lower.indexOf(" from ")
             if (fromIndex != -1) {
@@ -866,12 +613,11 @@ object RuleParser {
                     listPart = listPart.substring(5).trim()
                 }
                 if (indexExpr.isNotEmpty() && listPart.isNotEmpty()) {
-                    return RuleAction.ListRemoveAt(listPart, indexExpr)
+                    return RuleAction.ListRemoveAt(cleanTargetVariable(listPart), indexExpr)
                 }
             }
         }
 
-        // 8. "remove <kifejezés> from <lista>"
         if (lower.startsWith("remove ")) {
             val fromIndex = lower.indexOf(" from ")
             if (fromIndex != -1) {
@@ -881,23 +627,21 @@ object RuleParser {
                     listPart = listPart.substring(5).trim()
                 }
                 if (valExpr.isNotEmpty() && listPart.isNotEmpty()) {
-                    return RuleAction.ListRemove(listPart, valExpr)
+                    return RuleAction.ListRemove(cleanTargetVariable(listPart), valExpr)
                 }
             }
         }
 
-        // 9. "clear <lista>" / "clear list <lista>"
         if (lower.startsWith("clear ")) {
             var listPart = rest.substring(6).trim()
             if (listPart.lowercase().startsWith("list ")) {
                 listPart = listPart.substring(5).trim()
             }
             if (listPart.isNotEmpty()) {
-                return RuleAction.ListClear(listPart)
+                return RuleAction.ListClear(cleanTargetVariable(listPart))
             }
         }
 
-        // 10. "set <lista>[<indexKifejezés>].<prop> = <kifejezés>"
         if (lower.startsWith("set ")) {
             val eqIndex = rest.indexOf('=')
             if (eqIndex != -1) {
@@ -911,17 +655,20 @@ object RuleParser {
                     val afterBracket = targetPart.substring(bracketClose + 1).trim()
                     val propPath = if (afterBracket.startsWith(".")) afterBracket.substring(1).trim() else null
                     if (listName.isNotEmpty() && indexExpr.isNotEmpty() && valExpr.isNotEmpty()) {
-                        return RuleAction.ListSet(listName, indexExpr, valExpr, propPath)
+                        return RuleAction.ListSet(cleanTargetVariable(listName), indexExpr, valExpr, propPath)
                     }
                 }
             }
         }
 
-        // 11. "conclude that <változó> = <kifejezés>" vagy "<változó> = <kifejezés>"
         var concludePart = rest
         if (lower.startsWith("conclude that ")) {
+            concludePart = rest.substring(14).trim()
+        } else if (lower.startsWith("conclude that")) {
             concludePart = rest.substring(13).trim()
         } else if (lower.startsWith("conclude ")) {
+            concludePart = rest.substring(9).trim()
+        } else if (lower.startsWith("conclude")) {
             concludePart = rest.substring(8).trim()
         }
 
@@ -930,8 +677,9 @@ object RuleParser {
             throw IllegalArgumentException("A 'then' utáni akciónál meg kell adni egy érvényes műveletet (értékadás, időzítő vezérlés, fókusz, objektum vagy listakezelés)!")
         }
 
-        val targetVar = concludePart.substring(0, eqIndex).trim()
+        val rawTargetVar = concludePart.substring(0, eqIndex).trim()
         val valExpr = concludePart.substring(eqIndex + 1).trim()
+        val targetVar = cleanTargetVariable(rawTargetVar)
 
         if (targetVar.isEmpty()) {
             throw IllegalArgumentException("Hiányzó cél változó név az '=' előtt!")
@@ -940,7 +688,6 @@ object RuleParser {
             throw IllegalArgumentException("Hiányzó érték kifejezés az '=' után!")
         }
 
-        // Ha a cél egy indexelt listaelem: lista[i] = valExpr vagy lista[i].szin = valExpr
         val bracketOpen = targetVar.indexOf('[')
         val bracketClose = targetVar.indexOf(']', bracketOpen)
         if (bracketOpen != -1 && bracketClose > bracketOpen) {
@@ -949,7 +696,7 @@ object RuleParser {
             val afterBracket = targetVar.substring(bracketClose + 1).trim()
             val propPath = if (afterBracket.startsWith(".")) afterBracket.substring(1).trim() else null
             if (listName.isNotEmpty() && indexExpr.isNotEmpty()) {
-                return RuleAction.ListSet(listName, indexExpr, valExpr, propPath)
+                return RuleAction.ListSet(cleanTargetVariable(listName), indexExpr, valExpr, propPath)
             }
         }
 
@@ -958,7 +705,7 @@ object RuleParser {
 }
 
 /**
- * Felhasználó által definiált függvény adatai (szerializálható formátumban).
+ * Felhasználó által definiált függvény adatai.
  */
 data class UserFunctionData(
     val name: String,
@@ -967,8 +714,7 @@ data class UserFunctionData(
 ) : java.io.Serializable
 
 /**
- * Egyedi névvel rendelkező Munkaterület (Workspace),
- * amely szabályokat (Rules), változókat, függvényeket, időzítőket (Timers), osztályokat (ClassDef) és objektumokat (ObjectInstance) tárol.
+ * Munkaterület (Workspace) adatmodell.
  */
 data class Workspace(
     val name: String,
@@ -998,23 +744,7 @@ data class Workspace(
         return "StringNode"
     }
 
-    fun toJsonString(): String {
-        val varsStr = variables.toMap().entries.joinToString(",") { (k, v) ->
-            "\"${escapeJson(k)}\":\"${escapeJson(v)}\""
-        }
-        val varTypesStr = variableTypes.toMap().entries.joinToString(",") { (k, v) ->
-            "\"${escapeJson(k)}\":\"${escapeJson(v)}\""
-        }
-        val funcsStr = functions.toList().joinToString(",") { f ->
-            val paramsStr = f.parameters.toList().joinToString(",") { "\"${escapeJson(it)}\"" }
-            "{\"name\":\"${escapeJson(f.name)}\",\"parameters\":[$paramsStr],\"expressionBody\":\"${escapeJson(f.expressionBody)}\"}"
-        }
-        val rulesStr = rules.toList().joinToString(",") { it.toJsonString() }
-        val timersStr = timers.toList().joinToString(",") { it.toJsonString() }
-        val classDefsStr = classDefs.toMap().values.joinToString(",") { it.toJsonString() }
-        val objectsStr = objects.toMap().values.joinToString(",") { it.toJsonString() }
-        return "{\"name\":\"${escapeJson(name)}\",\"variables\":{$varsStr},\"variableTypes\":{$varTypesStr},\"functions\":[$funcsStr],\"rules\":[$rulesStr],\"timers\":[$timersStr],\"classDefs\":[$classDefsStr],\"objects\":[$objectsStr]}"
-    }
+    fun toJsonString(): String = SimulationJsonSerializer.workspaceToJson(this)
 
     companion object {
         @Suppress("UNCHECKED_CAST")
@@ -1067,8 +797,7 @@ data class Workspace(
 }
 
 /**
- * Szimuláció objektum, amely a Munkaterületeket (Workspaces) tárolja egy Map-ben.
- * Támogatja a teljes tartalom JSON formátumba történő exportálását és importálását.
+ * Szimuláció adatmodell.
  */
 data class Simulation(
     val activeWorkspaceName: String = "Fő_Munkaterület",
@@ -1185,21 +914,12 @@ data class Simulation(
         return workspaces[activeWorkspaceName] ?: workspaces.values.firstOrNull() ?: Workspace("Fő_Munkaterület")
     }
 
-    /**
-     * Exportálja a szimuláció teljes tartalmát JSON string formátumba.
-     */
-    fun toJsonString(): String {
-        val wsStr = workspaces.toMap().values.joinToString(",") { it.toJsonString() }
-        return "{\"activeWorkspaceName\":\"${escapeJson(activeWorkspaceName)}\",\"workspaces\":[$wsStr]}"
-    }
+    fun toJsonString(): String = SimulationJsonSerializer.simulationToJson(this)
 
     companion object {
-        /**
-         * Importálja a szimulációt egy JSON stringből.
-         */
         @Suppress("UNCHECKED_CAST")
         fun fromJsonString(jsonString: String): Simulation {
-            val parsed = SimpleJsonParser(jsonString).parseValue() as? Map<String, Any?>
+            val parsed = SimulationJsonSerializer.parseJson(jsonString) as? Map<String, Any?>
                 ?: throw IllegalArgumentException("Érvénytelen JSON tartalom!")
 
             val activeName = parsed["activeWorkspaceName"] as? String ?: "Fő_Munkaterület"
@@ -1220,129 +940,5 @@ data class Simulation(
 
             return Simulation(activeWorkspaceName = finalActiveName, workspaces = wsMap.toMap())
         }
-    }
-}
-
-private fun escapeJson(str: String): String = str
-    .replace("\\", "\\\\")
-    .replace("\"", "\\\"")
-    .replace("\n", "\\n")
-    .replace("\r", "\\r")
-
-private class SimpleJsonParser(private val json: String) {
-    private var pos = 0
-
-    fun parseValue(): Any? {
-        skipWhitespace()
-        if (pos >= json.length) return null
-        return when (val c = json[pos]) {
-            '{' -> parseObject()
-            '[' -> parseArray()
-            '"' -> parseString()
-            't', 'f' -> parseBoolean()
-            'n' -> parseNull()
-            else -> if (c.isDigit() || c == '-') parseNumber() else null
-        }
-    }
-
-    private fun skipWhitespace() {
-        while (pos < json.length && json[pos].isWhitespace()) pos++
-    }
-
-    private fun parseObject(): Map<String, Any?> {
-        pos++ // skip '{'
-        val map = mutableMapOf<String, Any?>()
-        while (pos < json.length) {
-            skipWhitespace()
-            if (pos < json.length && json[pos] == '}') {
-                pos++
-                return map
-            }
-            val key = parseString()
-            skipWhitespace()
-            if (pos < json.length && json[pos] == ':') pos++
-            val value = parseValue()
-            map[key] = value
-            skipWhitespace()
-            if (pos < json.length && json[pos] == ',') {
-                pos++
-            } else if (pos < json.length && json[pos] == '}') {
-                pos++
-                return map
-            }
-        }
-        return map
-    }
-
-    private fun parseArray(): List<Any?> {
-        pos++ // skip '['
-        val list = mutableListOf<Any?>()
-        while (pos < json.length) {
-            skipWhitespace()
-            if (pos < json.length && json[pos] == ']') {
-                pos++
-                return list
-            }
-            val item = parseValue()
-            list.add(item)
-            skipWhitespace()
-            if (pos < json.length && json[pos] == ',') {
-                pos++
-            } else if (pos < json.length && json[pos] == ']') {
-                pos++
-                return list
-            }
-        }
-        return list
-    }
-
-    private fun parseString(): String {
-        pos++ // skip '"'
-        val sb = StringBuilder()
-        while (pos < json.length) {
-            val c = json[pos]
-            if (c == '"') {
-                pos++
-                return sb.toString()
-            }
-            if (c == '\\' && pos + 1 < json.length) {
-                pos++
-                when (val esc = json[pos]) {
-                    'n' -> sb.append('\n')
-                    'r' -> sb.append('\r')
-                    't' -> sb.append('\t')
-                    else -> sb.append(esc)
-                }
-            } else {
-                sb.append(c)
-            }
-            pos++
-        }
-        return sb.toString()
-    }
-
-    private fun parseBoolean(): Boolean {
-        if (json.startsWith("true", pos)) {
-            pos += 4
-            return true
-        }
-        if (json.startsWith("false", pos)) {
-            pos += 5
-            return false
-        }
-        return false
-    }
-
-    private fun parseNull(): Any? {
-        if (json.startsWith("null", pos)) pos += 4
-        return null
-    }
-
-    private fun parseNumber(): Number {
-        val start = pos
-        if (json[pos] == '-') pos++
-        while (pos < json.length && (json[pos].isDigit() || json[pos] == '.')) pos++
-        val numStr = json.substring(start, pos)
-        return numStr.toDoubleOrNull() ?: 0.0
     }
 }

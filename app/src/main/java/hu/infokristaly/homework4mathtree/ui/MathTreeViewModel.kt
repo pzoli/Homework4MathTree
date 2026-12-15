@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import hu.infokristaly.homework4mathtree.model.ClassDef
 import hu.infokristaly.homework4mathtree.model.ExpressionNode
 import hu.infokristaly.homework4mathtree.model.ObjectInstance
+import hu.infokristaly.homework4mathtree.model.ObjectPropertyResolver
 import hu.infokristaly.homework4mathtree.model.Rule
 import hu.infokristaly.homework4mathtree.model.RuleAction
 import hu.infokristaly.homework4mathtree.model.Simulation
@@ -147,7 +148,6 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                 }
             }
         } catch (_: Exception) { }
-
         autoDetectVariables()
         evaluateRules()
     }
@@ -621,16 +621,10 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
      */
     fun evaluateRulesForChange(changedPath: String) {
         val allRules = simulation.workspaces.values.flatMap { it.rules }
-        val userFuncMap = activeWorkspace.functions.associate {
-            it.name to UserFunction(it.name, it.parameters, it.expressionBody, workspaceName = activeWorkspace.name)
-        }
         val dependentRules = allRules.filter { rule ->
             rule.isActive &&
             !rule.isUnconditional &&
-            (
-                rule.referencedVariables.any { isPathReferenced(it, changedPath) } ||
-                extractAllVariablesFromRule(rule, userFuncMap).any { isPathReferenced(it, changedPath) }
-            )
+            rule.referencedVariables.any { isPathReferenced(it, changedPath) }
         }
         if (dependentRules.isNotEmpty()) {
             enqueueAndProcessRules(dependentRules)
@@ -677,8 +671,6 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
 
     /**
      * Szabályok általános kiértékelése Aszinkron módon a Process Queue használatával.
-     * Az 'unconditionally' (feltétel nélküli) szabályok kihagyásra kerülnek általános kiértékeléskor;
-     * csak akkor hajtódnak végre, ha kifejezetten rájuk fókuszál a szimuláció (invoke <címke> rules).
      */
     fun evaluateRules() {
         val allRules = simulation.workspaces.values.flatMap { it.rules }
@@ -727,6 +719,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                     delay(50) // Késleltetés az ütemezés vizuális követhetőségéhez
 
                     try {
+                        val latestRuleWsForCond = simulation.workspaces[currentRuleWsName] ?: activeWorkspace
                         val valueVariables = updatedVars.mapValues { parseVariableValue(it.value) }
                         val condNode = parser.parse(
                             input = currentRule.conditionExpression,
@@ -734,7 +727,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                             userFunctions = userFuncMap,
                             isDegreeMode = isDegreeMode,
                             simulation = simulation,
-                            currentWorkspace = currentRuleWs
+                            currentWorkspace = latestRuleWsForCond
                         )
                         val condMet = condNode.getValue().toBoolean()
 
@@ -742,16 +735,21 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                             var lastAssignedVal: Value? = null
 
                             for (action in currentRule.actions) {
+                                val currentWs = simulation.workspaces[currentRuleWsName] ?: activeWorkspace
+                                val currentFuncMap = currentWs.functions.associate {
+                                    it.name to UserFunction(it.name, it.parameters, it.expressionBody, workspaceName = currentWs.name)
+                                }
+
                                 when (action) {
                                     is RuleAction.Assignment -> {
                                         val currentValVars = updatedVars.mapValues { parseVariableValue(it.value) }
                                         val valueNode = parser.parse(
                                             input = action.valueExpression,
                                             variables = currentValVars,
-                                            userFunctions = userFuncMap,
+                                            userFunctions = currentFuncMap,
                                             isDegreeMode = isDegreeMode,
                                             simulation = simulation,
-                                            currentWorkspace = currentRuleWs
+                                            currentWorkspace = currentWs
                                         )
                                         val assignedVal = valueNode.getValue()
                                         val newDisplayStr = assignedVal.toDisplayString()
@@ -762,7 +760,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                             val targetWs = if (parts.size >= 2 && simulation.workspaces.containsKey(parts[0])) {
                                                 simulation.workspaces[parts[0]]!!
                                             } else {
-                                                currentRuleWs
+                                                currentWs
                                             }
 
                                             withContext(Dispatchers.Main) {
@@ -833,15 +831,15 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                         val target = action.target
 
                                         withContext(Dispatchers.Main) {
-                                            val currentWs = simulation.workspaces[currentRuleWsName] ?: currentRuleWs
-                                            val targetClassDef = findClassDef(targetClass, currentWs)
+                                            val freshWs = simulation.workspaces[currentRuleWsName] ?: activeWorkspace
+                                            val targetClassDef = findClassDef(targetClass, freshWs)
                                             val isArrayList = targetClass.equals("ArrayList", ignoreCase = true) || targetClass.equals("List", ignoreCase = true)
 
                                             val alreadyExists = if (target.contains(".")) {
-                                                val resolvedVal = resolveObjectPropertyPath(target, currentWs, simulation)
+                                                val resolvedVal = resolveObjectPropertyPath(target, freshWs, simulation)
                                                 resolvedVal != null && resolvedVal.toDisplayString().isNotEmpty()
                                             } else {
-                                                currentWs.objects.containsKey(target)
+                                                freshWs.objects.containsKey(target)
                                             }
 
                                             if (!alreadyExists && (targetClassDef != null || isArrayList)) {
@@ -867,13 +865,13 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                                     val updatedSim = updateObjectPropertyObject(
                                                         path = target,
                                                         newSubObj = newObj,
-                                                        currentWorkspace = currentWs,
+                                                        currentWorkspace = freshWs,
                                                         simulation = simulation
                                                     )
                                                     simulation = updatedSim
                                                 } else {
-                                                    val updatedObjects = currentWs.objects + (target to newObj)
-                                                    val updatedWs = currentWs.copy(objects = updatedObjects)
+                                                    val updatedObjects = freshWs.objects + (target to newObj)
+                                                    val updatedWs = freshWs.copy(objects = updatedObjects)
                                                     val updatedWorkspaces = simulation.workspaces + (currentRuleWsName to updatedWs)
                                                     simulation = simulation.copy(workspaces = updatedWorkspaces)
                                                 }
@@ -886,18 +884,18 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                         val evaluatedVal = parser.parse(
                                             input = action.valueExpression,
                                             variables = currentValVars,
-                                            userFunctions = userFuncMap,
+                                            userFunctions = currentFuncMap,
                                             isDegreeMode = isDegreeMode,
                                             simulation = simulation,
-                                            currentWorkspace = currentRuleWs
+                                            currentWorkspace = currentWs
                                         ).getValue()
 
                                         withContext(Dispatchers.Main) {
-                                            val currentWs = simulation.workspaces[currentRuleWsName] ?: currentRuleWs
-                                            val existingObj = currentWs.objects[action.listName] ?: return@withContext
+                                            val freshWs = simulation.workspaces[currentRuleWsName] ?: activeWorkspace
+                                            val existingObj = freshWs.objects[action.listName] ?: return@withContext
                                             val updatedObj = existingObj.copy(items = existingObj.items + evaluatedVal)
-                                            val updatedObjects = currentWs.objects + (action.listName to updatedObj)
-                                            val updatedWs = currentWs.copy(objects = updatedObjects)
+                                            val updatedObjects = freshWs.objects + (action.listName to updatedObj)
+                                            val updatedWs = freshWs.copy(objects = updatedObjects)
                                             simulation = simulation.copy(workspaces = simulation.workspaces + (currentRuleWsName to updatedWs))
 
                                             if (currentRule.mayCauseChaining) {
@@ -918,31 +916,31 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                         val indexVal = parser.parse(
                                             input = action.indexExpression,
                                             variables = currentValVars,
-                                            userFunctions = userFuncMap,
+                                            userFunctions = currentFuncMap,
                                             isDegreeMode = isDegreeMode,
                                             simulation = simulation,
-                                            currentWorkspace = currentRuleWs
+                                            currentWorkspace = currentWs
                                         ).getValue()
                                         val idx = indexVal.toDouble().toInt()
 
                                         val evaluatedVal = parser.parse(
                                             input = action.valueExpression,
                                             variables = currentValVars,
-                                            userFunctions = userFuncMap,
+                                            userFunctions = currentFuncMap,
                                             isDegreeMode = isDegreeMode,
                                             simulation = simulation,
-                                            currentWorkspace = currentRuleWs
+                                            currentWorkspace = currentWs
                                         ).getValue()
 
                                         withContext(Dispatchers.Main) {
-                                            val currentWs = simulation.workspaces[currentRuleWsName] ?: currentRuleWs
-                                            val existingObj = currentWs.objects[action.listName] ?: return@withContext
+                                            val freshWs = simulation.workspaces[currentRuleWsName] ?: activeWorkspace
+                                            val existingObj = freshWs.objects[action.listName] ?: return@withContext
                                             val mutable = existingObj.items.toMutableList()
                                             val clampedIdx = idx.coerceIn(0, mutable.size)
                                             mutable.add(clampedIdx, evaluatedVal)
                                             val updatedObj = existingObj.copy(items = mutable)
-                                            val updatedObjects = currentWs.objects + (action.listName to updatedObj)
-                                            val updatedWs = currentWs.copy(objects = updatedObjects)
+                                            val updatedObjects = freshWs.objects + (action.listName to updatedObj)
+                                            val updatedWs = freshWs.copy(objects = updatedObjects)
                                             simulation = simulation.copy(workspaces = simulation.workspaces + (currentRuleWsName to updatedWs))
 
                                             if (currentRule.mayCauseChaining) {
@@ -963,15 +961,15 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                         val evaluatedVal = parser.parse(
                                             input = action.valueExpression,
                                             variables = currentValVars,
-                                            userFunctions = userFuncMap,
+                                            userFunctions = currentFuncMap,
                                             isDegreeMode = isDegreeMode,
                                             simulation = simulation,
-                                            currentWorkspace = currentRuleWs
+                                            currentWorkspace = currentWs
                                         ).getValue()
 
                                         withContext(Dispatchers.Main) {
-                                            val currentWs = simulation.workspaces[currentRuleWsName] ?: currentRuleWs
-                                            val existingObj = currentWs.objects[action.listName]
+                                            val freshWs = simulation.workspaces[currentRuleWsName] ?: activeWorkspace
+                                            val existingObj = freshWs.objects[action.listName]
                                             if (existingObj != null) {
                                                 val mutable = existingObj.items.toMutableList()
                                                 val removeIdx = mutable.indexOfFirst { elem ->
@@ -984,8 +982,8 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                                 if (removeIdx != -1) {
                                                     mutable.removeAt(removeIdx)
                                                     val updatedObj = existingObj.copy(items = mutable)
-                                                    val updatedObjects = currentWs.objects + (action.listName to updatedObj)
-                                                    val updatedWs = currentWs.copy(objects = updatedObjects)
+                                                    val updatedObjects = freshWs.objects + (action.listName to updatedObj)
+                                                    val updatedWs = freshWs.copy(objects = updatedObjects)
                                                     simulation = simulation.copy(workspaces = simulation.workspaces + (currentRuleWsName to updatedWs))
 
                                                     if (currentRule.mayCauseChaining) {
@@ -1008,22 +1006,22 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                         val indexVal = parser.parse(
                                             input = action.indexExpression,
                                             variables = currentValVars,
-                                            userFunctions = userFuncMap,
+                                            userFunctions = currentFuncMap,
                                             isDegreeMode = isDegreeMode,
                                             simulation = simulation,
-                                            currentWorkspace = currentRuleWs
+                                            currentWorkspace = currentWs
                                         ).getValue()
                                         val idx = indexVal.toDouble().toInt()
 
                                         withContext(Dispatchers.Main) {
-                                            val currentWs = simulation.workspaces[currentRuleWsName] ?: currentRuleWs
-                                            val existingObj = currentWs.objects[action.listName]
+                                            val freshWs = simulation.workspaces[currentRuleWsName] ?: activeWorkspace
+                                            val existingObj = freshWs.objects[action.listName]
                                             if (existingObj != null && idx in 0 until existingObj.items.size) {
                                                 val mutable = existingObj.items.toMutableList()
                                                 mutable.removeAt(idx)
                                                 val updatedObj = existingObj.copy(items = mutable)
-                                                val updatedObjects = currentWs.objects + (action.listName to updatedObj)
-                                                val updatedWs = currentWs.copy(objects = updatedObjects)
+                                                val updatedObjects = freshWs.objects + (action.listName to updatedObj)
+                                                val updatedWs = freshWs.copy(objects = updatedObjects)
                                                 simulation = simulation.copy(workspaces = simulation.workspaces + (currentRuleWsName to updatedWs))
 
                                                 if (currentRule.mayCauseChaining) {
@@ -1045,25 +1043,25 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                         val indexVal = parser.parse(
                                             input = action.indexExpression,
                                             variables = currentValVars,
-                                            userFunctions = userFuncMap,
+                                            userFunctions = currentFuncMap,
                                             isDegreeMode = isDegreeMode,
                                             simulation = simulation,
-                                            currentWorkspace = currentRuleWs
+                                            currentWorkspace = currentWs
                                         ).getValue()
                                         val idx = indexVal.toDouble().toInt()
 
                                         val evaluatedVal = parser.parse(
                                             input = action.valueExpression,
                                             variables = currentValVars,
-                                            userFunctions = userFuncMap,
+                                            userFunctions = currentFuncMap,
                                             isDegreeMode = isDegreeMode,
                                             simulation = simulation,
-                                            currentWorkspace = currentRuleWs
+                                            currentWorkspace = currentWs
                                         ).getValue()
 
                                         withContext(Dispatchers.Main) {
-                                            val currentWs = simulation.workspaces[currentRuleWsName] ?: currentRuleWs
-                                            val existingObj = currentWs.objects[action.listName] ?: return@withContext
+                                            val freshWs = simulation.workspaces[currentRuleWsName] ?: activeWorkspace
+                                            val existingObj = freshWs.objects[action.listName] ?: return@withContext
                                             val mutable = existingObj.items.toMutableList()
 
                                             if (action.propertyPath.isNullOrEmpty()) {
@@ -1073,21 +1071,21 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                                     mutable.add(evaluatedVal)
                                                 }
                                                 val updatedObj = existingObj.copy(items = mutable)
-                                                val updatedObjects = currentWs.objects + (action.listName to updatedObj)
-                                                val updatedWs = currentWs.copy(objects = updatedObjects)
+                                                val updatedObjects = freshWs.objects + (action.listName to updatedObj)
+                                                val updatedWs = freshWs.copy(objects = updatedObjects)
                                                 simulation = simulation.copy(workspaces = simulation.workspaces + (currentRuleWsName to updatedWs))
                                             } else {
                                                 if (idx in 0 until mutable.size) {
                                                     val itemVal = mutable[idx]
                                                     val itemObjName = itemVal.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
-                                                    val targetObj = currentWs.objects[itemObjName]
+                                                    val targetObj = freshWs.objects[itemObjName]
                                                     if (targetObj != null) {
                                                         val fullPath = "$itemObjName.${action.propertyPath}"
                                                         val valStr = evaluatedVal.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
                                                         val updatedSim = updateObjectPropertyPath(
                                                             path = fullPath,
                                                             newValueStr = valStr,
-                                                            currentWorkspace = currentWs,
+                                                            currentWorkspace = freshWs,
                                                             simulation = simulation
                                                         )
                                                         simulation = updatedSim
@@ -1111,12 +1109,12 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
 
                                     is RuleAction.ListClear -> {
                                         withContext(Dispatchers.Main) {
-                                            val currentWs = simulation.workspaces[currentRuleWsName] ?: currentRuleWs
-                                            val existingObj = currentWs.objects[action.listName]
+                                            val freshWs = simulation.workspaces[currentRuleWsName] ?: activeWorkspace
+                                            val existingObj = freshWs.objects[action.listName]
                                             if (existingObj != null) {
                                                 val updatedObj = existingObj.copy(items = emptyList())
-                                                val updatedObjects = currentWs.objects + (action.listName to updatedObj)
-                                                val updatedWs = currentWs.copy(objects = updatedObjects)
+                                                val updatedObjects = freshWs.objects + (action.listName to updatedObj)
+                                                val updatedWs = freshWs.copy(objects = updatedObjects)
                                                 simulation = simulation.copy(workspaces = simulation.workspaces + (currentRuleWsName to updatedWs))
 
                                                 if (currentRule.mayCauseChaining) {
@@ -1138,10 +1136,10 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                         val evaluatedVal = parser.parse(
                                             input = action.messageExpression,
                                             variables = currentValVars,
-                                            userFunctions = userFuncMap,
+                                            userFunctions = currentFuncMap,
                                             isDegreeMode = isDegreeMode,
                                             simulation = simulation,
-                                            currentWorkspace = currentRuleWs
+                                            currentWorkspace = currentWs
                                         ).getValue()
                                         val toastText = evaluatedVal.toDisplayString().removeSurrounding("\"").removeSurrounding("'")
                                         withContext(Dispatchers.Main) {
@@ -1161,13 +1159,15 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
 
                     withContext(Dispatchers.Main) {
                         ruleResults = resultsMap.toMap()
-                        val targetWs = simulation.workspaces[currentRuleWsName] ?: currentRuleWs
-                        if (updatedVars != targetWs.variables) {
-                            val updatedWs = targetWs.copy(variables = updatedVars.toMap())
+                        val latestWs = simulation.workspaces[currentRuleWsName] ?: activeWorkspace
+                        val mergedVars = latestWs.variables + updatedVars
+                        if (mergedVars != latestWs.variables) {
+                            val updatedWs = latestWs.copy(variables = mergedVars)
                             val updatedWorkspaces = simulation.workspaces + (currentRuleWsName to updatedWs)
                             simulation = simulation.copy(workspaces = updatedWorkspaces)
                         }
                     }
+
                 }
 
                 withContext(Dispatchers.Main) {
@@ -1178,16 +1178,10 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-
-
-    /**
-     * Szinkronizálja az aktív időzítők háttérben futó Coroutine feladatait.
-     */
     private fun syncTimers() {
         val allTimers = simulation.workspaces.values.flatMap { it.timers }
         val activeTimerIds = allTimers.filter { it.isRunning }.map { it.id }.toSet()
 
-        // Leállítjuk azon időzítők feladatait, amelyek már nem futnak
         activeTimerJobs.keys.toList().forEach { timerId ->
             if (!activeTimerIds.contains(timerId)) {
                 activeTimerJobs[timerId]?.cancel()
@@ -1195,7 +1189,6 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
-        // Elindítjuk az újonnan bekapcsolt időzítők feladatait
         allTimers.filter { it.isRunning }.forEach { timer ->
             if (!activeTimerJobs.containsKey(timer.id)) {
                 val job = viewModelScope.launch(Dispatchers.Default) {
@@ -1260,98 +1253,8 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun extractAllVariablesFromRule(rule: Rule, userFuncMap: Map<String, UserFunction>): List<String> {
-        val result = mutableListOf<String>()
-        if (rule.conditionExpression.isNotEmpty()) {
-            result.addAll(parser.extractVariables(rule.conditionExpression, userFuncMap, simulation = simulation))
-        }
-        rule.actions.forEach { action ->
-            when (action) {
-                is RuleAction.Assignment -> {
-                    if (!action.targetVariable.contains(".")) {
-                        result.add(action.targetVariable)
-                    }
-                    if (action.valueExpression.isNotEmpty()) {
-                        result.addAll(parser.extractVariables(action.valueExpression, userFuncMap, simulation = simulation))
-                    }
-                }
-                is RuleAction.CreateObject -> {
-                    // Object target, not scalar variable
-                }
-                is RuleAction.ListAdd -> {
-                    if (action.valueExpression.isNotEmpty()) {
-                        result.addAll(parser.extractVariables(action.valueExpression, userFuncMap, simulation = simulation))
-                    }
-                }
-                is RuleAction.ListInsert -> {
-                    if (action.indexExpression.isNotEmpty()) {
-                        result.addAll(parser.extractVariables(action.indexExpression, userFuncMap, simulation = simulation))
-                    }
-                    if (action.valueExpression.isNotEmpty()) {
-                        result.addAll(parser.extractVariables(action.valueExpression, userFuncMap, simulation = simulation))
-                    }
-                }
-                is RuleAction.ListRemove -> {
-                    if (action.valueExpression.isNotEmpty()) {
-                        result.addAll(parser.extractVariables(action.valueExpression, userFuncMap, simulation = simulation))
-                    }
-                }
-                is RuleAction.ListRemoveAt -> {
-                    if (action.indexExpression.isNotEmpty()) {
-                        result.addAll(parser.extractVariables(action.indexExpression, userFuncMap, simulation = simulation))
-                    }
-                }
-                is RuleAction.ListSet -> {
-                    if (action.indexExpression.isNotEmpty()) {
-                        result.addAll(parser.extractVariables(action.indexExpression, userFuncMap, simulation = simulation))
-                    }
-                    if (action.valueExpression.isNotEmpty()) {
-                        result.addAll(parser.extractVariables(action.valueExpression, userFuncMap, simulation = simulation))
-                    }
-                }
-                is RuleAction.ListClear -> {}
-                is RuleAction.ShowToast -> {
-                    if (action.messageExpression.isNotEmpty()) {
-                        result.addAll(parser.extractVariables(action.messageExpression, userFuncMap, simulation = simulation))
-                    }
-                }
-                else -> {}
-            }
-        }
-        return result.distinct()
-    }
+    private fun parseVariableValue(inputStr: String): Value = ObjectPropertyResolver.parseVariableValue(inputStr)
 
-    private fun parseVariableValue(inputStr: String): Value {
-        val trimmed = inputStr.trim()
-        if ((trimmed.startsWith("\"") && trimmed.endsWith("\"")) ||
-            (trimmed.startsWith("'") && trimmed.endsWith("'"))
-        ) {
-            return Value.Text(trimmed.substring(1, trimmed.length - 1))
-        }
-        val num = trimmed.toDoubleOrNull()
-        if (num != null) {
-            return Value.Number(num)
-        }
-        if (trimmed.equals("true", ignoreCase = true) || trimmed.equals("igaz", ignoreCase = true)) {
-            return Value.Bool(true)
-        }
-        if (trimmed.equals("false", ignoreCase = true) || trimmed.equals("hamis", ignoreCase = true)) {
-            return Value.Bool(false)
-        }
-        return Value.Text(trimmed)
-    }
-
-    private fun findClassDef(className: String, ws: Workspace = activeWorkspace): ClassDef? {
-        if (className.contains(".")) {
-            val parts = className.split(".")
-            if (parts.size == 2) {
-                simulation.workspaces[parts[0]]?.classDefs?.get(parts[1])?.let { return it }
-            }
-        }
-        ws.classDefs[className]?.let { return it }
-        simulation.workspaces.values.forEach { targetWs ->
-            targetWs.classDefs[className]?.let { return it }
-        }
-        return null
-    }
+    private fun findClassDef(className: String, ws: Workspace = activeWorkspace): ClassDef? =
+        ObjectPropertyResolver.findClassDef(className, ws, simulation)
 }

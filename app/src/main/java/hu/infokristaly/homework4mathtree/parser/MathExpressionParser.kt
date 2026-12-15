@@ -7,8 +7,8 @@ import hu.infokristaly.homework4mathtree.model.*
  */
 data class UserFunction(
     val name: String,
-    val parameters: List<String> = emptyList(), // pl. ["x"] vagy ["x", "y"]
-    val expressionBody: String,                  // pl. "10 * x + 2"
+    val parameters: List<String> = emptyList(),
+    val expressionBody: String,
     val workspaceName: String? = null
 )
 
@@ -45,8 +45,7 @@ sealed class Token {
 
 /**
  * Matematikai és logikai kifejezéseket kielemző és bináris kifejezésfát építő osztály.
- * Támogatja a Munkaterületek (Workspaces), Objektum tulajdonságok (zöldAlma.szín / Kert.zöldAlmafa.almák.szín)
- * és Függvények közötti hivatkozásokat.
+ * Támogatja a Munkaterületek (Workspaces), Objektum tulajdonságok és Függvények közötti hivatkozásokat.
  */
 class MathExpressionParser {
 
@@ -65,7 +64,7 @@ class MathExpressionParser {
         if (trimmed.isEmpty()) {
             throw IllegalArgumentException("Kérjük, adjon meg egy kifejezést!")
         }
-        val tokens = tokenize(trimmed)
+        val tokens = MathTokenizer.tokenize(trimmed)
         if (tokens.isEmpty()) {
             throw IllegalArgumentException("A megadott kifejezés üres vagy érvénytelen!")
         }
@@ -99,7 +98,7 @@ class MathExpressionParser {
             "contains", "size", "length", "isempty", "first", "last", "indexof"
         )
         return try {
-            val tokens = tokenize(trimmed)
+            val tokens = MathTokenizer.tokenize(trimmed)
             val funcNames = userFunctions.keys.map { it.lowercase() }.toMutableSet()
             simulation?.workspaces?.values?.forEach { ws ->
                 ws.functions.forEach { f -> funcNames.add(f.name.lowercase()) }
@@ -147,167 +146,6 @@ class MathExpressionParser {
         } catch (_: Exception) {
             emptyList()
         }
-    }
-
-    private fun tokenize(input: String): List<Token> {
-        val tokens = mutableListOf<Token>()
-        var i = 0
-        val len = input.length
-
-        while (i < len) {
-            val c = input[i]
-            when {
-                c.isWhitespace() -> {
-                    i++
-                }
-                c == '"' || c == '\'' -> {
-                    val quote = c
-                    i++
-                    val sb = StringBuilder()
-                    while (i < len && input[i] != quote) {
-                        if (input[i] == '\\' && i + 1 < len) {
-                            i++
-                            sb.append(input[i])
-                        } else {
-                            sb.append(input[i])
-                        }
-                        i++
-                    }
-                    if (i < len && input[i] == quote) {
-                        i++
-                    }
-                    tokens.add(Token.StringLiteral(sb.toString()))
-                }
-                c == '+' -> {
-                    tokens.add(Token.Plus)
-                    i++
-                }
-                c == '-' -> {
-                    tokens.add(Token.Minus)
-                    i++
-                }
-                c == '*' -> {
-                    tokens.add(Token.Multiply)
-                    i++
-                }
-                c == '/' -> {
-                    tokens.add(Token.Divide)
-                    i++
-                }
-                c == '^' -> {
-                    tokens.add(Token.Power)
-                    i++
-                }
-                c == '=' && i + 1 < len && input[i + 1] == '=' -> {
-                    tokens.add(Token.Equal)
-                    i += 2
-                }
-                c == '!' && i + 1 < len && input[i + 1] == '=' -> {
-                    tokens.add(Token.NotEqual)
-                    i += 2
-                }
-                c == '<' && i + 1 < len && input[i + 1] == '=' -> {
-                    tokens.add(Token.LessOrEqual)
-                    i += 2
-                }
-                c == '>' && i + 1 < len && input[i + 1] == '=' -> {
-                    tokens.add(Token.GreaterOrEqual)
-                    i += 2
-                }
-                c == '<' -> {
-                    tokens.add(Token.LessThan)
-                    i++
-                }
-                c == '>' -> {
-                    tokens.add(Token.GreaterThan)
-                    i++
-                }
-                c == '&' && i + 1 < len && input[i + 1] == '&' -> {
-                    tokens.add(Token.And)
-                    i += 2
-                }
-                c == '|' && i + 1 < len && input[i + 1] == '|' -> {
-                    tokens.add(Token.Or)
-                    i += 2
-                }
-                c == '!' -> {
-                    tokens.add(Token.Not)
-                    i++
-                }
-                c == '√' -> {
-                    tokens.add(Token.Root)
-                    i++
-                }
-                c == 'π' -> {
-                    tokens.add(Token.Variable("π"))
-                    i++
-                }
-                c == '(' -> {
-                    tokens.add(Token.LParen)
-                    i++
-                }
-                c == ')' -> {
-                    tokens.add(Token.RParen)
-                    i++
-                }
-                c == ',' -> {
-                    tokens.add(Token.Comma)
-                    i++
-                }
-                c == '[' -> {
-                    tokens.add(Token.LBracket)
-                    i++
-                }
-                c == ']' -> {
-                    tokens.add(Token.RBracket)
-                    i++
-                }
-                c == '.' && (i + 1 >= len || !input[i + 1].isDigit()) -> {
-                    tokens.add(Token.Dot)
-                    i++
-                }
-                c.isDigit() -> {
-                    val start = i
-                    var hasDot = false
-                    i++
-                    while (i < len) {
-                        val ch = input[i]
-                        if (ch.isDigit()) {
-                            i++
-                        } else if (ch == '.' && !hasDot) {
-                            hasDot = true
-                            i++
-                        } else {
-                            break
-                        }
-                    }
-                    val numStr = input.substring(start, i)
-                    val value = numStr.toDoubleOrNull()
-                        ?: throw IllegalArgumentException("Érvénytelen szám: $numStr")
-                    tokens.add(Token.Number(value))
-                }
-                c.isLetter() || c == '_' -> {
-                    val start = i
-                    i++
-                    while (i < len && (input[i].isLetterOrDigit() || input[i] == '_' || input[i] == '.')) {
-                        i++
-                    }
-                    val name = input.substring(start, i)
-                    when (name.lowercase()) {
-                        "sqrt", "root", "gyok", "gyök" -> tokens.add(Token.Root)
-                        "and" -> tokens.add(Token.And)
-                        "or" -> tokens.add(Token.Or)
-                        "not" -> tokens.add(Token.Not)
-                        "contains" -> tokens.add(Token.Contains)
-                        else -> tokens.add(Token.Variable(name))
-                    }
-                }
-                else -> {
-                    throw IllegalArgumentException("Ismeretlen karakter: '$c'")
-                }
-            }
-        }
-        return tokens
     }
 
     private class ParserInstance(
@@ -530,7 +368,6 @@ class MathExpressionParser {
                     val varToken = advance() as Token.Variable
                     val varName = varToken.name
 
-                    // Beépített konstansok
                     when (varName.lowercase()) {
                         "true", "igaz" -> return BooleanNode(true)
                         "false", "hamis" -> return BooleanNode(false)
@@ -777,7 +614,7 @@ class MathExpressionParser {
             }
 
             if (varName.contains(".")) {
-                val resolvedDotVal = resolveObjectPropertyPath(varName, currentWs, simulation)
+                val resolvedDotVal = ObjectPropertyResolver.resolveObjectPropertyPath(varName, currentWs, simulation)
                 if (resolvedDotVal != null) {
                     return resolvedDotVal
                 }
@@ -811,248 +648,23 @@ class MathExpressionParser {
     }
 }
 
-/**
- * Feloldja az objektum tulajdonság elérési útvonalat (pl. zöldAlma.szín vagy Kert.zöldAlmafa.almák.szín).
- */
+// Global top-level delegating functions for backward compatibility
 fun resolveObjectPropertyPath(
     path: String,
     currentWorkspace: Workspace,
     simulation: Simulation?
-): Value? {
-    val parts = path.split(".")
-    if (parts.size < 2) return null
+): Value? = ObjectPropertyResolver.resolveObjectPropertyPath(path, currentWorkspace, simulation)
 
-    var ws = currentWorkspace
-    var partIdx = 0
-
-    if (simulation != null && simulation.workspaces.containsKey(parts[0])) {
-        ws = simulation.workspaces[parts[0]]!!
-        partIdx = 1
-    }
-
-    if (partIdx >= parts.size) return null
-
-    val currentObjName = parts[partIdx]
-    var currentObj = ws.objects[currentObjName]
-
-    if (currentObj == null) {
-        val rawVarVal = ws.variables[currentObjName] ?: ws.variables[currentObjName.lowercase()]
-        if (rawVarVal != null && partIdx == parts.size - 1) {
-            return parseVariableValue(rawVarVal)
-        }
-        return null
-    }
-
-    partIdx++
-
-    while (partIdx < parts.size) {
-        val obj = currentObj ?: return null
-        val propName = parts[partIdx]
-
-        if (obj.className.equals("ArrayList", ignoreCase = true) || obj.className.equals("List", ignoreCase = true)) {
-            when (propName.lowercase()) {
-                "size", "length", "hossz", "méret", "meret" -> return Value.Number(obj.items.size.toDouble())
-                "isempty", "ures", "üres" -> return Value.Bool(obj.items.isEmpty())
-                "first", "elso", "első" -> return obj.items.firstOrNull() ?: Value.Text("")
-                "last", "utolso", "utolsó" -> return obj.items.lastOrNull() ?: Value.Text("")
-            }
-        }
-
-        val propValueAny = obj.properties[propName] ?: return null
-
-        if (partIdx == parts.size - 1) {
-            return getPropertyValueAsValue(propValueAny)
-        } else {
-            if (propValueAny is ObjectInstance) {
-                currentObj = propValueAny
-            } else {
-                val nextObjName = getPropertyValueAsString(propValueAny).trim().removeSurrounding("\"").removeSurrounding("'")
-                val nextObj = ws.objects[nextObjName] ?: return null
-                currentObj = nextObj
-            }
-            partIdx++
-        }
-    }
-
-    return null
-}
-
-/**
- * Frissíti a megadott objektum tulajdonság elérési útvonalát a szimulációban (pl. zöldAlma.szín = "piros").
- */
 fun updateObjectPropertyPath(
     path: String,
     newValueStr: String,
     currentWorkspace: Workspace,
     simulation: Simulation
-): Simulation {
-    val parts = path.split(".")
-    if (parts.size < 2) return simulation
+): Simulation = ObjectPropertyResolver.updateObjectPropertyPath(path, newValueStr, currentWorkspace, simulation)
 
-    var wsName = currentWorkspace.name
-    var ws = currentWorkspace
-    var partIdx = 0
-
-    if (simulation.workspaces.containsKey(parts[0])) {
-        wsName = parts[0]
-        ws = simulation.workspaces[wsName]!!
-        partIdx = 1
-    }
-
-    if (partIdx >= parts.size) return simulation
-
-    val rootObjName = parts[partIdx]
-    val rootObj = ws.objects[rootObjName] ?: return simulation
-
-    val updatedRootObj = updateNestedObjectProperty(rootObj, parts.subList(partIdx + 1, parts.size), newValueStr, ws, simulation)
-
-    val updatedObjects = ws.objects + (rootObjName to updatedRootObj)
-    val updatedWs = ws.copy(objects = updatedObjects)
-    val updatedWorkspaces = simulation.workspaces + (wsName to updatedWs)
-
-    return simulation.copy(workspaces = updatedWorkspaces)
-}
-
-private fun updateNestedObjectProperty(
-    obj: ObjectInstance,
-    pathSegments: List<String>,
-    newValueStr: String,
-    ws: Workspace,
-    simulation: Simulation? = null
-): ObjectInstance {
-    if (pathSegments.isEmpty()) return obj
-
-    val propName = pathSegments[0]
-
-    if (pathSegments.size == 1) {
-        val classDef = findClassDef(obj.className, ws, simulation)
-        val propType = classDef?.properties?.get(propName) ?: "StringNode"
-        val isClassType = findClassDef(propType, ws, simulation) != null || propType.equals("ArrayList", ignoreCase = true)
-        val typedVal = if (isClassType && newValueStr.isEmpty()) {
-            StringNode("")
-        } else {
-            createTypedPropertyValue(propType, newValueStr)
-        }
-        val updatedProps = obj.properties + (propName to typedVal)
-        return obj.copy(properties = updatedProps)
-    } else {
-        val existingPropVal = obj.properties[propName]
-        val classDef = findClassDef(obj.className, ws, simulation)
-        val propType = classDef?.properties?.get(propName) ?: "ClassDef"
-        val childObj: ObjectInstance = when (existingPropVal) {
-            is ObjectInstance -> existingPropVal
-            else -> {
-                val subName = getPropertyValueAsString(existingPropVal).trim().removeSurrounding("\"").removeSurrounding("'")
-                ws.objects[subName] ?: run {
-                    val subClassDef = findClassDef(propType, ws, simulation)
-                    val subProps = mutableMapOf<String, Any>()
-                    subClassDef?.properties?.forEach { (sName, sType) ->
-                        subProps[sName] = createTypedPropertyValue(sType, "")
-                    }
-                    ObjectInstance(
-                        name = "${obj.name}_$propName",
-                        className = propType,
-                        properties = subProps.toMap()
-                    )
-                }
-            }
-        }
-        val updatedSubObj = updateNestedObjectProperty(childObj, pathSegments.subList(1, pathSegments.size), newValueStr, ws)
-        val updatedProps = obj.properties + (propName to updatedSubObj)
-        return obj.copy(properties = updatedProps)
-    }
-}
-
-/**
- * Frissíti a megadott objektum tulajdonság elérési útvonalát egy beágyazott ObjectInstance objektumra a szimulációban.
- */
 fun updateObjectPropertyObject(
     path: String,
     newSubObj: ObjectInstance,
     currentWorkspace: Workspace,
     simulation: Simulation
-): Simulation {
-    val parts = path.split(".")
-    if (parts.size < 2) return simulation
-
-    var wsName = currentWorkspace.name
-    var ws = currentWorkspace
-    var partIdx = 0
-
-    if (simulation.workspaces.containsKey(parts[0])) {
-        wsName = parts[0]
-        ws = simulation.workspaces[wsName]!!
-        partIdx = 1
-    }
-
-    if (partIdx >= parts.size) return simulation
-
-    val rootObjName = parts[partIdx]
-    val rootObj = ws.objects[rootObjName] ?: return simulation
-
-    val updatedRootObj = updateNestedObjectObject(rootObj, parts.subList(partIdx + 1, parts.size), newSubObj, ws, simulation)
-
-    val updatedObjects = ws.objects + (rootObjName to updatedRootObj)
-    val updatedWs = ws.copy(objects = updatedObjects)
-    val updatedWorkspaces = simulation.workspaces + (wsName to updatedWs)
-
-    return simulation.copy(workspaces = updatedWorkspaces)
-}
-
-private fun updateNestedObjectObject(
-    obj: ObjectInstance,
-    pathSegments: List<String>,
-    newSubObj: ObjectInstance,
-    ws: Workspace,
-    simulation: Simulation? = null
-): ObjectInstance {
-    if (pathSegments.isEmpty()) return obj
-
-    val propName = pathSegments[0]
-
-    if (pathSegments.size == 1) {
-        val updatedProps = obj.properties + (propName to newSubObj)
-        return obj.copy(properties = updatedProps)
-    } else {
-        val existingPropVal = obj.properties[propName]
-        val classDef = findClassDef(obj.className, ws, simulation)
-        val propType = classDef?.properties?.get(propName) ?: "ClassDef"
-        val childObj: ObjectInstance = when (existingPropVal) {
-            is ObjectInstance -> existingPropVal
-            else -> {
-                val subName = getPropertyValueAsString(existingPropVal).trim().removeSurrounding("\"").removeSurrounding("'")
-                ws.objects[subName] ?: run {
-                    val subClassDef = findClassDef(propType, ws, simulation)
-                    val subProps = mutableMapOf<String, Any>()
-                    subClassDef?.properties?.forEach { (sName, sType) ->
-                        subProps[sName] = createTypedPropertyValue(sType, "")
-                    }
-                    ObjectInstance(
-                        name = "${obj.name}_$propName",
-                        className = propType,
-                        properties = subProps.toMap()
-                    )
-                }
-            }
-        }
-        val updatedChild = updateNestedObjectObject(childObj, pathSegments.subList(1, pathSegments.size), newSubObj, ws)
-        val updatedProps = obj.properties + (propName to updatedChild)
-        return obj.copy(properties = updatedProps)
-    }
-}
-
-private fun findClassDef(className: String, ws: Workspace, simulation: Simulation?): ClassDef? {
-    if (className.contains(".") && simulation != null) {
-        val parts = className.split(".")
-        if (parts.size == 2) {
-            simulation.workspaces[parts[0]]?.classDefs?.get(parts[1])?.let { return it }
-        }
-    }
-    ws.classDefs[className]?.let { return it }
-    if (simulation != null) {
-        simulation.workspaces.values.forEach { targetWs ->
-            targetWs.classDefs[className]?.let { return it }
-        }
-    }
-    return null
-}
+): Simulation = ObjectPropertyResolver.updateObjectPropertyObject(path, newSubObj, currentWorkspace, simulation)
