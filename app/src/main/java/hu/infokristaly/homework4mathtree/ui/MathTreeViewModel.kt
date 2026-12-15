@@ -645,8 +645,6 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         val refRoot = refLower.split('.', '[').firstOrNull() ?: refLower
         val changedRoot = changedLower.split('.', '[').firstOrNull() ?: changedLower
 
-        if (refRoot == changedRoot) return true
-
         for (ws in simulation.workspaces.values) {
             val refObj = ws.objects[refRoot] ?: ws.objects[refVar]
             if (refObj != null && (refObj.className.equals("ArrayList", ignoreCase = true) || refObj.className.equals("List", ignoreCase = true))) {

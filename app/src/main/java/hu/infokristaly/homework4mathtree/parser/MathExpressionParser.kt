@@ -115,7 +115,7 @@ class MathExpressionParser {
             for (idx in tokens.indices) {
                 val token = tokens[idx]
                 if (token is Token.Variable) {
-                    val name = token.name
+                    var name = token.name
                     val lowerName = name.lowercase()
 
                     if (funcNames.contains(lowerName) || builtInNames.contains(lowerName) || wsNames.contains(lowerName)) {
@@ -124,22 +124,18 @@ class MathExpressionParser {
                     if (classNames.contains(lowerName)) {
                         continue
                     }
+                    if (idx > 0 && tokens[idx - 1] is Token.Dot) {
+                        continue
+                    }
 
-                    result.add(name)
-                    if (name.contains(".")) {
-                        val segments = name.split(".")
-                        for (segment in segments) {
-                            val lowerSeg = segment.lowercase()
-                            if (segment.isNotEmpty() &&
-                                !funcNames.contains(lowerSeg) &&
-                                !builtInNames.contains(lowerSeg) &&
-                                !classNames.contains(lowerSeg) &&
-                                !wsNames.contains(lowerSeg)
-                            ) {
-                                result.add(segment)
-                            }
+                    if (name.contains(".") && simulation != null) {
+                        val parts = name.split(".", limit = 2)
+                        if (parts.size == 2 && wsNames.contains(parts[0].lowercase())) {
+                            name = parts[1]
                         }
                     }
+
+                    result.add(name)
                 }
             }
             result.distinct()

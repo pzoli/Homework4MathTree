@@ -1007,7 +1007,16 @@ class MathParserTest {
         val vars = parser.extractVariables(expr, simulation = sim)
 
         assertFalse(vars.contains("Fő_Munkaterület"))
-        assertTrue(vars.contains("zöldAlmafa"))
+        assertTrue(vars.contains("zöldAlmafa.almák.szín"))
+    }
+
+    @Test
+    fun testReferencedVariablesExactPropertyPathOnly() {
+        val sim = Simulation()
+        val vars = parser.extractVariables("almafa1.kor > 10", simulation = sim)
+        assertEquals(listOf("almafa1.kor"), vars)
+        assertFalse(vars.contains("almafa1"))
+        assertFalse(vars.contains("kor"))
     }
 
     @Test
