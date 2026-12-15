@@ -365,4 +365,44 @@ object ObjectPropertyResolver {
         }
         return null
     }
+
+    fun findObjectInstanceByPath(
+        path: String,
+        currentWorkspace: Workspace,
+        simulation: Simulation? = null
+    ): ObjectInstance? {
+        val trimmedPath = path.trim()
+        if (trimmedPath.isEmpty()) return null
+
+        var ws = currentWorkspace
+        val parts = trimmedPath.split(".")
+        var partIdx = 0
+
+        if (simulation != null && parts.size > 1 && simulation.workspaces.containsKey(parts[0])) {
+            ws = simulation.workspaces[parts[0]]!!
+            partIdx = 1
+        }
+
+        if (partIdx >= parts.size) return null
+
+        val rootObjName = parts[partIdx]
+        var currentObj = ws.objects[rootObjName] ?: ws.objects[rootObjName.lowercase()] ?: return null
+        partIdx++
+
+        while (partIdx < parts.size) {
+            val propName = parts[partIdx]
+            val propValueAny = currentObj.properties[propName] ?: currentObj.properties[propName.lowercase()] ?: return null
+
+            if (propValueAny is ObjectInstance) {
+                currentObj = propValueAny
+            } else {
+                val nextObjName = getPropertyValueAsString(propValueAny).trim().removeSurrounding("\"").removeSurrounding("'")
+                val nextObj = ws.objects[nextObjName] ?: ws.objects[nextObjName.lowercase()] ?: return null
+                currentObj = nextObj
+            }
+            partIdx++
+        }
+
+        return currentObj
+    }
 }

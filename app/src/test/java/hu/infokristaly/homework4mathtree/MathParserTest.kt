@@ -1181,6 +1181,42 @@ class MathParserTest {
         val tempVal = parser.parse("klíma.hőmérő", currentWorkspace = reloadedWs, simulation = reloadedSim).getValue()
         assertEquals(30.0, tempVal.toDouble(), 0.001)
     }
+
+    @Test
+    fun testEmbeddedListRemoveAtAction() {
+        val classAlmafa = ClassDef("Almafa", mapOf("kor" to "NumberNode", "almák" to "ArrayList"))
+        val classAlma = ClassDef("Alma", mapOf("szín" to "StringNode", "súly" to "NumberNode"))
+        val a1 = ObjectInstance("a1", "Alma", mapOf("szín" to StringNode("zöld"), "súly" to NumberNode(0.0)))
+        val a2 = ObjectInstance("a2", "Alma", mapOf("szín" to StringNode("piros"), "súly" to NumberNode(0.0)))
+
+        val almakList = ObjectInstance("almafa1.almák", "ArrayList", items = listOf(Value.Text("a2"), Value.Text("a1")))
+        val almafa1 = ObjectInstance("almafa1", "Almafa", mapOf("kor" to NumberNode(50.0), "almák" to almakList))
+
+        val ws = Workspace("kert", classDefs = mapOf("Almafa" to classAlmafa, "Alma" to classAlma), objects = mapOf("almafa1" to almafa1, "a1" to a1, "a2" to a2))
+        val sim = Simulation("kert", mapOf("kert" to ws))
+
+        // 1. Verify findObjectInstanceByPath finds nested almafa1.almák list
+        val listObj = hu.infokristaly.homework4mathtree.model.ObjectPropertyResolver.findObjectInstanceByPath("almafa1.almák", ws, sim)
+        assertNotNull(listObj)
+        assertEquals(2, listObj?.items?.size)
+        assertEquals("a2", listObj?.items?.get(0)?.toDisplayString())
+
+        // 2. Verify condition evaluation
+        val condExpr = "almafa1.almák.size >= 1 && almafa1.almák[0].szín == \"piros\""
+        val condVal = parser.parse(condExpr, currentWorkspace = ws, simulation = sim).getValue()
+        assertTrue(condVal.toBoolean())
+
+        // 3. Execute ListRemoveAt on embedded list property
+        val updatedListObj = listObj!!.copy(items = listObj.items.drop(1))
+        val updatedSim = hu.infokristaly.homework4mathtree.model.ObjectPropertyResolver.updateObjectPropertyObject("almafa1.almák", updatedListObj, ws, sim)
+
+        val updatedAlmafa1 = updatedSim.getActiveWorkspace().objects["almafa1"]
+        assertNotNull(updatedAlmafa1)
+        val updatedAlmakProp = updatedAlmafa1?.properties?.get("almák") as? ObjectInstance
+        assertNotNull(updatedAlmakProp)
+        assertEquals(1, updatedAlmakProp?.items?.size)
+        assertEquals("a1", updatedAlmakProp?.items?.get(0)?.toDisplayString())
+    }
 }
 
 

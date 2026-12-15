@@ -94,6 +94,12 @@ fun getPropertyValueAsString(propValue: Any?): String =
 fun getPropertyValueAsValue(propValue: Any?): Value =
     ObjectPropertyResolver.getPropertyValueAsValue(propValue)
 
+fun findObjectInstanceByPath(
+    path: String,
+    currentWorkspace: Workspace,
+    simulation: Simulation? = null
+): ObjectInstance? = ObjectPropertyResolver.findObjectInstanceByPath(path, currentWorkspace, simulation)
+
 /**
  * Eltávolítja a nem kívánt kulcsszó-előtagokat ("conclude that", "conclude", "set", "property", "variable") a célváltozó nevéről.
  */
