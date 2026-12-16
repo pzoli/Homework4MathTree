@@ -28,9 +28,10 @@ This document describes all rule types, syntax structures, and actions supported
    - [3.3 Invoking Rule Groups / Focus Change](#33-invoking-rule-groups--focus-change)
    - [3.4 Timer Control (Start / Stop Timer)](#34-timer-control-start--stop-timer)
    - [3.5 Object Instantiation (Create Object)](#35-object-instantiation-create-object)
-   - [3.6 List Instantiation (Create List / ArrayList)](#36-list-instantiation-create-list--arraylist)
-   - [3.7 List Operations and Variable-Based Indexing](#37-list-operations-and-variable-based-indexing)
-   - [3.8 Displaying a Toaster Message (Make a Toaster Message)](#38-displaying-a-toaster-message-make-a-toaster-message)
+   - [3.6 Object Deletion (Delete Object)](#36-object-deletion-delete-object)
+   - [3.7 List Instantiation (Create List / ArrayList)](#37-list-instantiation-create-list--arraylist)
+   - [3.8 List Operations and Variable-Based Indexing](#38-list-operations-and-variable-based-indexing)
+   - [3.9 Displaying a Toaster Message (Make a Toaster Message)](#39-displaying-a-toaster-message-make-a-toaster-message)
 4. [Multi-Action Rules](#4-multi-action-rules)
 5. [Forward Chaining and Timers](#5-forward-chaining-and-timers)
 
@@ -275,7 +276,29 @@ if x < 5 then create object from Apple into property greenAppleTree.apples
 
 ---
 
-### 3.6 List Instantiation (Create List / ArrayList)
+### 3.6 Object Deletion (Delete Object)
+Deletes an existing object instance from the workspace or clears an object property reference. If the target object is referenced inside any list (`ArrayList`), all references to it within lists are automatically removed as well.
+* Keyword formats:
+  * `delete object <target>` (or `delete object variable <target>`, `delete object property <target>`)
+  * `delete <target>` or `destroy object <target>` or `destroy <target>` or `remove object <target>`
+  * Hungarian keywords: `töröld az objektumot <target>` or `töröld <target>`
+
+*Examples:*
+```text
+// Deleting a standalone workspace object instance
+if apple1.weight > 200 then delete object apple1
+
+// Deleting an object property / nested object reference
+if greenAppleTree.apples != null then delete object greenAppleTree.apples
+
+// Using syntax aliases
+if status == "expired" then destroy object session1
+if item.isValid == false then remove object item
+```
+
+---
+
+### 3.7 List Instantiation (Create List / ArrayList)
 Instantiates a new named dynamic list (`ArrayList` instance).
 * Short format: `create list <listName>` or `create arraylist <listName>`
 * Generic format: `create object from ArrayList into variable <listName>`
@@ -292,7 +315,7 @@ if basketExists == false then create list basket
 
 ---
 
-### 3.7 List Operations and Variable-Based Indexing
+### 3.8 List Operations and Variable-Based Indexing
 
 #### A) Appending an Element to the End (`add to`)
 ```text
@@ -384,7 +407,7 @@ if status == "reset" then clear list numbers
 
 ---
 
-### 3.8 Displaying a Toaster Message (Make a Toaster Message)
+### 3.9 Displaying a Toaster Message (Make a Toaster Message)
 Displays a long-duration Toast notification (`Toast.LENGTH_LONG`) on the screen based on a string literal or evaluated expression.
 * `make a toaster message <string_literal_or_expression>`
 

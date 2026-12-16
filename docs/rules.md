@@ -18,8 +18,10 @@ Ez a dokumentum bemutatja a **Homework4MathTree** alkalmazásban értelmezhető 
    - [3.3 Szabálycsoport Meghívása / Fókuszváltás (Invoke / Focus)](#33-szabálycsoport-meghívása--fókuszváltás-invoke--focus)
    - [3.4 Időzítő Vezérlése (Start / Stop Timer)](#34-időzítő-vezérlése-start--stop-timer)
    - [3.5 Objektum Példányosítása (Create Object)](#35-objektum-példányosítása-create-object)
-   - [3.6 Lista Példányosítása (Create List / ArrayList)](#36-lista-példányosítása-create-list--arraylist)
-   - [3.7 Listakezelő Műveletek és Változó Alapú Indexelés](#37-listakezelő-műveletek-és-változó-alapú-indexelés)
+   - [3.6 Objektum Törlése (Delete Object)](#36-objektum-törlése-delete-object)
+   - [3.7 Lista Példányosítása (Create List / ArrayList)](#37-lista-példányosítása-create-list--arraylist)
+   - [3.8 Listakezelő Műveletek és Változó Alapú Indexelés](#38-listakezelő-műveletek-és-változó-alapú-indexelés)
+   - [3.9 Toaster Üzenet Megjelenítése (Make a Toaster Message)](#39-toaster-üzenet-megjelenítése-make-a-toaster-message)
 4. [Több Akciós (Multi-Action) Szabályok](#4-több-akciós-multi-action-szabályok)
 5. [Szabály Láncolás (Forward Chaining) és Időzítők](#5-szabály-láncolás-forward-chaining-és-időzítők)
 
@@ -270,7 +272,29 @@ if x < 5 then create object from Alma into property zöldAlmafa.almák
 
 ---
 
-### 3.6 Lista Példányosítása (Create List / ArrayList)
+### 3.6 Objektum Törlése (Delete Object)
+Töröl egy meglévő objektumpéldányt a munkaterületről vagy törli egy objektum tulajdonsághivatkozását. Ha a törölt objektum szerepel bármelyik listában (`ArrayList`), a rendszer automatikusan eltávolítja a hivatkozásait a listákból is.
+* Kulcsszó formák:
+  * `delete object <cél>` (vagy `delete object variable <cél>`, `delete object property <cél>`)
+  * `delete <cél>` vagy `destroy object <cél>` vagy `destroy <cél>` vagy `remove object <cél>`
+  * Magyar kulcsszavak: `töröld az objektumot <cél>` vagy `töröld <cél>`
+
+*Példák:*
+```text
+// Önálló munkaterületi objektumpéldány törlése
+if alma1.súly > 200 then delete object alma1
+
+// Beágyazott objektumtulajdonság hivatkozásának törlése
+if zöldAlmafa.almák != null then delete object zöldAlmafa.almák
+
+// Szinonimák használata
+if status == "lejárt" then destroy object munkamenet1
+if elem.érvényes == false then töröld az objektumot elem
+```
+
+---
+
+### 3.7 Lista Példányosítása (Create List / ArrayList)
 Létrehoz egy új, megnevezett dinamikus listát (`ArrayList` típusú objektumot).
 * Rövid forma: `create list <listaNév>` vagy `create arraylist <listaNév>`
 * Általános forma: `create object from ArrayList into variable <listaNév>`
@@ -287,7 +311,7 @@ if kosarLetezik == false then create list kosar
 
 ---
 
-### 3.7 Listakezelő Műveletek és Változó Alapú Indexelés
+### 3.8 Listakezelő Műveletek és Változó Alapú Indexelés
 
 #### A) Elem hozzáfűzése a lista végéhez (`add to`)
 ```text
@@ -387,7 +411,7 @@ if status == "reset" then clear list szamok
 
 ---
 
-### 3.8 Toaster Üzenet Megjelenítése (Make a Toaster Message)
+### 3.9 Toaster Üzenet Megjelenítése (Make a Toaster Message)
 Egy Toast (toaster) értesítési üzenetet jelenít meg a képernyőn hosszú időintervallummal (`Toast.LENGTH_LONG`), egy megadott karakterlánc konstans vagy kiértékelt kifejezés alapján.
 * `make a toaster message <szöveg_konstans_vagy_kifejezés>`
 
