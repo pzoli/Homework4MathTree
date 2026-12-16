@@ -1778,7 +1778,14 @@ fun RecursiveObjectPropertiesEditor(
                             }
                         }
                         Text(
-                            text = if (listObj.items.isEmpty()) "Lista üres []" else "Elemek (${listObj.items.size}): [${listObj.items.joinToString(", ") { it.toDisplayString() }}]",
+                            text = if (listObj.items.isEmpty()) "Lista üres []" else {
+                                val displayItems = listObj.items.map { item ->
+                                    val strVal = item.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
+                                    val targetObj = objectsList[strVal] ?: objectsList.values.find { it.id == strVal || it.name.equals(strVal, ignoreCase = true) }
+                                    targetObj?.name ?: item.toDisplayString()
+                                }
+                                "Elemek (${listObj.items.size}): [${displayItems.joinToString(", ")}]"
+                            },
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant

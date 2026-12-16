@@ -275,7 +275,7 @@ fun ListDetailScreen(
             } else {
                 listObjState.items.forEachIndexed { index, itemValue ->
                     val rawStr = itemValue.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
-                    val referencedObj = objectsMapState[rawStr]
+                    val referencedObj = objectsMapState[rawStr] ?: objectsMapState.values.find { it.id == rawStr || it.name.equals(rawStr, ignoreCase = true) }
 
                     Card(
                         modifier = Modifier.fillMaxWidth(),

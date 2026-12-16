@@ -1325,6 +1325,17 @@ class MathParserTest {
     }
 
     @Test
+    fun testListStoresObjectsByUniqueId() {
+        val classAlma = ClassDef("Alma", mapOf("szín" to "StringNode"))
+        val a1 = ObjectInstance(name = "a1", className = "Alma", properties = mapOf("szín" to StringNode("zöld")))
+        val ws = Workspace("kert", classDefs = mapOf("Alma" to classAlma), objects = mapOf("a1" to a1))
+        val sim = Simulation("kert", mapOf("kert" to ws))
+
+        val resolvedVal = hu.infokristaly.homework4mathtree.model.ObjectPropertyResolver.resolveListElementValue(Value.Text("a1"), ws, sim)
+        assertEquals(a1.id, resolvedVal.toDisplayString())
+    }
+
+    @Test
     fun testDeleteObjectRuleParsingAndExecution() {
         val classAlma = ClassDef("Alma", mapOf("szín" to "StringNode"))
         val a1 = ObjectInstance(name = "a1", className = "Alma", properties = mapOf("szín" to StringNode("zöld")))

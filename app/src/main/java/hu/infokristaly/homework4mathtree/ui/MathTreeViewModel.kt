@@ -951,7 +951,8 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                         withContext(Dispatchers.Main) {
                                             val freshWs = simulation.workspaces[currentRuleWsName] ?: activeWorkspace
                                             val existingObj = findObjectInstanceByPath(action.listName, freshWs, simulation) ?: return@withContext
-                                            val updatedObj = existingObj.copy(items = existingObj.items + evaluatedVal)
+                                            val resolvedVal = ObjectPropertyResolver.resolveListElementValue(evaluatedVal, freshWs, simulation)
+                                            val updatedObj = existingObj.copy(items = existingObj.items + resolvedVal)
                                             val updatedSim = if (freshWs.objects.containsKey(action.listName)) {
                                                 val updatedObjects = freshWs.objects + (action.listName to updatedObj)
                                                 val updatedWs = freshWs.copy(objects = updatedObjects)
@@ -998,9 +999,10 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                         withContext(Dispatchers.Main) {
                                             val freshWs = simulation.workspaces[currentRuleWsName] ?: activeWorkspace
                                             val existingObj = findObjectInstanceByPath(action.listName, freshWs, simulation) ?: return@withContext
+                                            val resolvedVal = ObjectPropertyResolver.resolveListElementValue(evaluatedVal, freshWs, simulation)
                                             val mutable = existingObj.items.toMutableList()
                                             val clampedIdx = idx.coerceIn(0, mutable.size)
-                                            mutable.add(clampedIdx, evaluatedVal)
+                                            mutable.add(clampedIdx, resolvedVal)
                                             val updatedObj = existingObj.copy(items = mutable)
                                             val updatedSim = if (freshWs.objects.containsKey(action.listName)) {
                                                 val updatedObjects = freshWs.objects + (action.listName to updatedObj)
@@ -1041,10 +1043,16 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                             if (existingObj != null) {
                                                 val mutable = existingObj.items.toMutableList()
                                                 val removeIdx = mutable.indexOfFirst { elem ->
-                                                    when {
-                                                        elem is Value.Text || evaluatedVal is Value.Text -> elem.toDisplayString() == evaluatedVal.toDisplayString()
-                                                        elem is Value.Bool || evaluatedVal is Value.Bool -> elem.toBoolean() == evaluatedVal.toBoolean()
-                                                        else -> kotlin.math.abs(elem.toDouble() - evaluatedVal.toDouble()) < 1e-9
+                                                    val elemObj = ObjectPropertyResolver.findObject(elem.toDisplayString(), freshWs, simulation)
+                                                    val targetObj = ObjectPropertyResolver.findObject(evaluatedVal.toDisplayString(), freshWs, simulation)
+                                                    if (elemObj != null && targetObj != null) {
+                                                        elemObj.id == targetObj.id
+                                                    } else {
+                                                        when {
+                                                            elem is Value.Text || evaluatedVal is Value.Text -> elem.toDisplayString() == evaluatedVal.toDisplayString()
+                                                            elem is Value.Bool || evaluatedVal is Value.Bool -> elem.toBoolean() == evaluatedVal.toBoolean()
+                                                            else -> kotlin.math.abs(elem.toDouble() - evaluatedVal.toDouble()) < 1e-9
+                                                        }
                                                     }
                                                 }
                                                 if (removeIdx != -1) {
@@ -1140,13 +1148,14 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                         withContext(Dispatchers.Main) {
                                             val freshWs = simulation.workspaces[currentRuleWsName] ?: activeWorkspace
                                             val existingObj = findObjectInstanceByPath(action.listName, freshWs, simulation) ?: return@withContext
+                                            val resolvedVal = ObjectPropertyResolver.resolveListElementValue(evaluatedVal, freshWs, simulation)
                                             val mutable = existingObj.items.toMutableList()
 
                                             if (action.propertyPath.isNullOrEmpty()) {
                                                 if (idx in 0 until mutable.size) {
-                                                    mutable[idx] = evaluatedVal
+                                                    mutable[idx] = resolvedVal
                                                 } else if (idx == mutable.size) {
-                                                    mutable.add(evaluatedVal)
+                                                    mutable.add(resolvedVal)
                                                 }
                                                 val updatedObj = existingObj.copy(items = mutable)
                                                 val updatedSim = if (freshWs.objects.containsKey(action.listName)) {

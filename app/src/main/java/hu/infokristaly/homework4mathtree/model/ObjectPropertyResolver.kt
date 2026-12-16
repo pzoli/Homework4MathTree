@@ -426,4 +426,19 @@ object ObjectPropertyResolver {
 
         return currentObj
     }
+
+    fun resolveListElementValue(
+        value: Value,
+        ws: Workspace,
+        simulation: Simulation? = null
+    ): Value {
+        val strVal = value.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
+        if (strVal.isEmpty()) return value
+        val targetObj = findObject(strVal, ws, simulation)
+        return if (targetObj != null) {
+            Value.Text(targetObj.id)
+        } else {
+            value
+        }
+    }
 }

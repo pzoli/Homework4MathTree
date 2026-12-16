@@ -440,10 +440,16 @@ class ContainsNode(
         val isContained = when (l) {
             is Value.ListValue -> {
                 l.elements.any { elem ->
-                    when {
-                        elem is Value.Text || r is Value.Text -> elem.toDisplayString() == r.toDisplayString()
-                        elem is Value.Bool || r is Value.Bool -> elem.toBoolean() == r.toBoolean()
-                        else -> abs(elem.toDouble() - r.toDouble()) < 1e-9
+                    val elemStr = elem.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
+                    val rStr = r.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
+                    if (elemStr == rStr) {
+                        true
+                    } else if (elem is Value.Text || r is Value.Text) {
+                        elemStr == rStr
+                    } else if (elem is Value.Bool || r is Value.Bool) {
+                        elem.toBoolean() == r.toBoolean()
+                    } else {
+                        abs(elem.toDouble() - r.toDouble()) < 1e-9
                     }
                 }
             }
