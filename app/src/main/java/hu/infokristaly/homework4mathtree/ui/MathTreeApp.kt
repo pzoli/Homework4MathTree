@@ -649,6 +649,7 @@ fun MathTreeApp(
                                             ) {
                                                 val statusText = when {
                                                     rule.isCreateObjectRule -> "✅ Feltétel: IGAZ -> Objektum létrehozva (${rule.createObjectClass}) -> ${rule.createObjectTarget}"
+                                                    rule.isDeleteObjectRule -> "✅ Feltétel: IGAZ -> Objektum törölve: ${rule.deleteObjectTarget}"
                                                     rule.isTimerActionRule -> "✅ Feltétel: IGAZ -> Időzítő ${if (rule.timerAction.equals("start", ignoreCase = true)) "elindítva" else "leállítva"}: ${rule.timerName}"
                                                     rule.isUnconditional -> "✅ Feltétel nélküli értékadás -> ${rule.targetVariable} = ${r.assignedValue?.toDisplayString()}"
                                                     rule.isFocusRule -> "✅ Feltétel: IGAZ -> Meghívott címke: ${rule.focusLabel}"

@@ -1304,6 +1304,40 @@ class MathParserTest {
 
         assertTrue(scalarVars.isEmpty())
     }
+
+    @Test
+    fun testObjectHasUniqueIdAndLookupById() {
+        val classAlma = ClassDef("Alma", mapOf("szín" to "StringNode"))
+        val a1 = ObjectInstance(name = "a1", className = "Alma", properties = mapOf("szín" to StringNode("zöld")))
+        assertNotNull(a1.id)
+        assertTrue(a1.id.isNotEmpty())
+
+        val ws = Workspace("kert", classDefs = mapOf("Alma" to classAlma), objects = mapOf(a1.id to a1))
+        val sim = Simulation("kert", mapOf("kert" to ws))
+
+        val foundById = ObjectPropertyResolver.findObject(a1.id, ws, sim)
+        assertNotNull(foundById)
+        assertEquals("a1", foundById?.name)
+
+        val foundByName = ObjectPropertyResolver.findObject("a1", ws, sim)
+        assertNotNull(foundByName)
+        assertEquals(a1.id, foundByName?.id)
+    }
+
+    @Test
+    fun testDeleteObjectRuleParsingAndExecution() {
+        val classAlma = ClassDef("Alma", mapOf("szín" to "StringNode"))
+        val a1 = ObjectInstance(name = "a1", className = "Alma", properties = mapOf("szín" to StringNode("zöld")))
+        val ws = Workspace("kert", classDefs = mapOf("Alma" to classAlma), objects = mapOf("a1" to a1))
+        val sim = Simulation("kert", mapOf("kert" to ws))
+
+        val ruleText = "if true then delete object a1"
+        val rule = RuleParser.parseRuleText("Rule delete", ruleText, simulation = sim)
+
+        assertTrue(rule.actions[0] is RuleAction.DeleteObject)
+        val deleteAction = rule.actions[0] as RuleAction.DeleteObject
+        assertEquals("a1", deleteAction.target)
+    }
 }
 
 

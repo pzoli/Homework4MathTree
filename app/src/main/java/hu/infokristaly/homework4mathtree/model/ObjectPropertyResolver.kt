@@ -129,6 +129,27 @@ object ObjectPropertyResolver {
         }
     }
 
+    fun findObject(
+        ref: String,
+        ws: Workspace,
+        simulation: Simulation? = null
+    ): ObjectInstance? {
+        val trimmed = ref.trim().removeSurrounding("\"").removeSurrounding("'")
+        if (trimmed.isEmpty()) return null
+
+        ws.objects[trimmed]?.let { return it }
+        ws.objects.values.find { it.id == trimmed || it.name.equals(trimmed, ignoreCase = true) }?.let { return it }
+
+        if (simulation != null) {
+            for (targetWs in simulation.workspaces.values) {
+                targetWs.objects[trimmed]?.let { return it }
+                targetWs.objects.values.find { it.id == trimmed || it.name.equals(trimmed, ignoreCase = true) }?.let { return it }
+            }
+        }
+
+        return null
+    }
+
     fun resolveObjectPropertyPath(
         path: String,
         currentWorkspace: Workspace,
@@ -148,7 +169,7 @@ object ObjectPropertyResolver {
         if (partIdx >= parts.size) return null
 
         val currentObjName = parts[partIdx]
-        var currentObj = ws.objects[currentObjName]
+        var currentObj = findObject(currentObjName, ws, simulation)
 
         if (currentObj == null) {
             val rawVarVal = ws.variables[currentObjName] ?: ws.variables[currentObjName.lowercase()]
@@ -386,7 +407,7 @@ object ObjectPropertyResolver {
         if (partIdx >= parts.size) return null
 
         val rootObjName = parts[partIdx]
-        var currentObj = ws.objects[rootObjName] ?: ws.objects[rootObjName.lowercase()] ?: return null
+        var currentObj = findObject(rootObjName, ws, simulation) ?: return null
         partIdx++
 
         while (partIdx < parts.size) {
@@ -397,7 +418,7 @@ object ObjectPropertyResolver {
                 currentObj = propValueAny
             } else {
                 val nextObjName = getPropertyValueAsString(propValueAny).trim().removeSurrounding("\"").removeSurrounding("'")
-                val nextObj = ws.objects[nextObjName] ?: ws.objects[nextObjName.lowercase()] ?: return null
+                val nextObj = findObject(nextObjName, ws, simulation) ?: return null
                 currentObj = nextObj
             }
             partIdx++

@@ -30,12 +30,14 @@ data class ClassDef(
 /**
  * Objektum Példány (ObjectInstance) adatmodell:
  * Egy ClassDef alapján létrejött példány a mezők konkrét gépelt értékeivel.
+ * Rendelkezik egyedi azonosítóval (id), mint a Java objektum-referenciák.
  */
 data class ObjectInstance(
     val name: String,                            // Objektum neve (pl. "zöldAlma", "zöldAlmafa", "kosar")
     val className: String,                       // Az Osztály (ClassDef) neve (pl. "Alma", "ArrayList")
     val properties: Map<String, Any> = emptyMap(), // Mezőnév -> Típusos Érték
-    val items: List<Value> = emptyList()         // Lista típusú objektumok elemei
+    val items: List<Value> = emptyList(),        // Lista típusú objektumok elemei
+    val id: String = UUID.randomUUID().toString() // Egyedi azonosító (mint a Java objektum-referenciák)
 ) : java.io.Serializable {
 
     fun toJsonString(): String = SimulationJsonSerializer.objectInstanceToJson(this)
@@ -43,6 +45,7 @@ data class ObjectInstance(
     companion object {
         @Suppress("UNCHECKED_CAST")
         fun fromMap(map: Map<String, Any?>): ObjectInstance {
+            val id = map["id"]?.toString() ?: UUID.randomUUID().toString()
             val name = map["name"]?.toString() ?: "Object"
             val className = map["className"]?.toString() ?: "ClassDef"
             val props = mutableMapOf<String, Any>()
@@ -64,7 +67,7 @@ data class ObjectInstance(
                     itemsList.add(parseVariableValue(itemAny.toString()))
                 }
             }
-            return ObjectInstance(name, className, props.toMap(), itemsList.toList())
+            return ObjectInstance(name = name, className = className, properties = props.toMap(), items = itemsList.toList(), id = id)
         }
     }
 }
@@ -171,6 +174,7 @@ sealed class RuleAction : java.io.Serializable {
     data class Focus(val focusLabel: String) : RuleAction()
     data class TimerAction(val action: String, val timerName: String) : RuleAction()
     data class CreateObject(val className: String, val target: String) : RuleAction()
+    data class DeleteObject(val target: String) : RuleAction()
     data class ListAdd(val listName: String, val valueExpression: String) : RuleAction()
     data class ListInsert(val listName: String, val indexExpression: String, val valueExpression: String) : RuleAction()
     data class ListRemove(val listName: String, val valueExpression: String) : RuleAction()
@@ -185,6 +189,7 @@ sealed class RuleAction : java.io.Serializable {
             is Focus -> "invoke $focusLabel rules"
             is TimerAction -> "$action timer $timerName"
             is CreateObject -> "create object from $className into ${if (target.contains(".")) "property $target" else "variable $target"}"
+            is DeleteObject -> "delete object $target"
             is ListAdd -> "add $valueExpression to $listName"
             is ListInsert -> "insert $valueExpression into $listName at $indexExpression"
             is ListRemove -> "remove $valueExpression from $listName"
@@ -218,10 +223,12 @@ data class Rule(
     val timerName: String? get() = (actions.firstOrNull { it is RuleAction.TimerAction } as? RuleAction.TimerAction)?.timerName
     val createObjectClass: String? get() = (actions.firstOrNull { it is RuleAction.CreateObject } as? RuleAction.CreateObject)?.className
     val createObjectTarget: String? get() = (actions.firstOrNull { it is RuleAction.CreateObject } as? RuleAction.CreateObject)?.target
+    val deleteObjectTarget: String? get() = (actions.firstOrNull { it is RuleAction.DeleteObject } as? RuleAction.DeleteObject)?.target
 
     val isFocusRule: Boolean get() = actions.any { it is RuleAction.Focus }
     val isTimerActionRule: Boolean get() = actions.any { it is RuleAction.TimerAction }
     val isCreateObjectRule: Boolean get() = actions.any { it is RuleAction.CreateObject }
+    val isDeleteObjectRule: Boolean get() = actions.any { it is RuleAction.DeleteObject }
 
     fun toRuleText(): String {
         val actionsStr = if (actions.isEmpty()) {
@@ -310,6 +317,10 @@ private fun parseRuleActionFromMap(map: Map<String, Any?>): RuleAction? {
             val cName = map["className"]?.toString() ?: ""
             val target = map["target"]?.toString() ?: ""
             RuleAction.CreateObject(cName, cleanTargetVariable(target))
+        }
+        "DeleteObject" -> {
+            val target = map["target"]?.toString() ?: ""
+            RuleAction.DeleteObject(cleanTargetVariable(target))
         }
         "ListAdd" -> {
             val lName = map["listName"]?.toString() ?: ""
@@ -572,6 +583,31 @@ object RuleParser {
                 throw IllegalArgumentException("Meg kell adni a lista nevét a 'create list' után!")
             }
             return RuleAction.CreateObject("ArrayList", cleanTargetVariable(listName))
+        }
+
+        if (lower.startsWith("delete object ") || lower.startsWith("delete ") ||
+            lower.startsWith("destroy object ") || lower.startsWith("destroy ") ||
+            lower.startsWith("remove object ") || lower.startsWith("töröld az objektumot ") ||
+            lower.startsWith("töröld ")
+        ) {
+            var targetPart = rest
+            when {
+                lower.startsWith("delete object ") -> targetPart = rest.substring(14).trim()
+                lower.startsWith("delete ") -> targetPart = rest.substring(7).trim()
+                lower.startsWith("destroy object ") -> targetPart = rest.substring(15).trim()
+                lower.startsWith("destroy ") -> targetPart = rest.substring(8).trim()
+                lower.startsWith("remove object ") -> targetPart = rest.substring(14).trim()
+                lower.startsWith("töröld az objektumot ") -> targetPart = rest.substring(21).trim()
+                lower.startsWith("töröld ") -> targetPart = rest.substring(7).trim()
+            }
+            if (targetPart.lowercase().startsWith("variable ")) {
+                targetPart = targetPart.substring(9).trim()
+            } else if (targetPart.lowercase().startsWith("property ")) {
+                targetPart = targetPart.substring(9).trim()
+            }
+            if (targetPart.isNotEmpty()) {
+                return RuleAction.DeleteObject(cleanTargetVariable(targetPart))
+            }
         }
 
         if (lower.startsWith("add ")) {

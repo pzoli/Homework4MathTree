@@ -52,7 +52,7 @@ object SimulationJsonSerializer {
             } + "\n$i1]"
         }
 
-        return "$i0{\n$i1\"name\": \"${escapeJson(obj.name)}\",\n$i1\"className\": \"${escapeJson(obj.className)}\",\n$i1\"properties\": $propsStr,\n$i1\"items\": $itemsStr\n$i0}"
+        return "$i0{\n$i1\"id\": \"${escapeJson(obj.id)}\",\n$i1\"name\": \"${escapeJson(obj.name)}\",\n$i1\"className\": \"${escapeJson(obj.className)}\",\n$i1\"properties\": $propsStr,\n$i1\"items\": $itemsStr\n$i0}"
     }
 
     fun timerToJson(timer: Timer, depth: Int = 0): String {
@@ -75,6 +75,7 @@ object SimulationJsonSerializer {
             is RuleAction.Focus -> "$i0{\n$i1\"type\": \"Focus\",\n$i1\"focusLabel\": \"${escapeJson(action.focusLabel)}\"\n$i0}"
             is RuleAction.TimerAction -> "$i0{\n$i1\"type\": \"TimerAction\",\n$i1\"action\": \"${escapeJson(action.action)}\",\n$i1\"timerName\": \"${escapeJson(action.timerName)}\"\n$i0}"
             is RuleAction.CreateObject -> "$i0{\n$i1\"type\": \"CreateObject\",\n$i1\"className\": \"${escapeJson(action.className)}\",\n$i1\"target\": \"${escapeJson(action.target)}\"\n$i0}"
+            is RuleAction.DeleteObject -> "$i0{\n$i1\"type\": \"DeleteObject\",\n$i1\"target\": \"${escapeJson(action.target)}\"\n$i0}"
             is RuleAction.ListAdd -> "$i0{\n$i1\"type\": \"ListAdd\",\n$i1\"listName\": \"${escapeJson(action.listName)}\",\n$i1\"valueExpression\": \"${escapeJson(action.valueExpression)}\"\n$i0}"
             is RuleAction.ListInsert -> "$i0{\n$i1\"type\": \"ListInsert\",\n$i1\"listName\": \"${escapeJson(action.listName)}\",\n$i1\"indexExpression\": \"${escapeJson(action.indexExpression)}\",\n$i1\"valueExpression\": \"${escapeJson(action.valueExpression)}\"\n$i0}"
             is RuleAction.ListRemove -> "$i0{\n$i1\"type\": \"ListRemove\",\n$i1\"listName\": \"${escapeJson(action.listName)}\",\n$i1\"valueExpression\": \"${escapeJson(action.valueExpression)}\"\n$i0}"

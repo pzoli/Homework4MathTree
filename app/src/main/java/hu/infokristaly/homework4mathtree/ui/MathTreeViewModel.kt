@@ -459,10 +459,28 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         validateAllRulesAndRunValid()
     }
 
-    fun removeObject(objectName: String) {
-        val updatedObjects = activeWorkspace.objects - objectName
-        val currentWs = activeWorkspace.copy(objects = updatedObjects)
-        val updatedWorkspaces = simulation.workspaces + (currentWs.name to currentWs)
+    fun removeObject(target: String) {
+        val currentWs = activeWorkspace
+        val targetObj = ObjectPropertyResolver.findObject(target, currentWs, simulation)
+        val targetId = targetObj?.id ?: target
+        val targetName = targetObj?.name ?: target
+
+        val updatedObjects = currentWs.objects.filter { (key, obj) ->
+            key != targetId && key != targetName && obj.id != targetId && !obj.name.equals(targetName, ignoreCase = true)
+        }.mapValues { (_, obj) ->
+            if (obj.className.equals("ArrayList", ignoreCase = true) || obj.className.equals("List", ignoreCase = true)) {
+                val filteredItems = obj.items.filter { item ->
+                    val str = item.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
+                    str != targetId && !str.equals(targetName, ignoreCase = true)
+                }
+                obj.copy(items = filteredItems)
+            } else {
+                obj
+            }
+        }
+
+        val updatedWs = currentWs.copy(objects = updatedObjects)
+        val updatedWorkspaces = simulation.workspaces + (updatedWs.name to updatedWs)
         simulation = simulation.copy(workspaces = updatedWorkspaces)
         autoSaveSimulation()
     }
@@ -883,6 +901,38 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                                     val updatedWorkspaces = simulation.workspaces + (currentRuleWsName to updatedWs)
                                                     simulation = simulation.copy(workspaces = updatedWorkspaces)
                                                 }
+                                            }
+                                        }
+                                    }
+
+                                    is RuleAction.DeleteObject -> {
+                                        withContext(Dispatchers.Main) {
+                                            val freshWs = simulation.workspaces[currentRuleWsName] ?: activeWorkspace
+                                            val targetObj = ObjectPropertyResolver.findObject(action.target, freshWs, simulation)
+
+                                            if (targetObj != null) {
+                                                val targetId = targetObj.id
+                                                val targetName = targetObj.name
+
+                                                val updatedObjects = freshWs.objects.filter { (key, obj) ->
+                                                    key != targetId && key != targetName && obj.id != targetId && !obj.name.equals(targetName, ignoreCase = true)
+                                                }.mapValues { (_, obj) ->
+                                                    if (obj.className.equals("ArrayList", ignoreCase = true) || obj.className.equals("List", ignoreCase = true)) {
+                                                        val filteredItems = obj.items.filter { item ->
+                                                            val str = item.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
+                                                            str != targetId && !str.equals(targetName, ignoreCase = true)
+                                                        }
+                                                        obj.copy(items = filteredItems)
+                                                    } else {
+                                                        obj
+                                                    }
+                                                }
+
+                                                val updatedWs = freshWs.copy(objects = updatedObjects)
+                                                val updatedWorkspaces = simulation.workspaces + (currentRuleWsName to updatedWs)
+                                                simulation = simulation.copy(workspaces = updatedWorkspaces)
+                                            } else if (action.target.contains(".")) {
+                                                nullifyObjectProperty(action.target)
                                             }
                                         }
                                     }
