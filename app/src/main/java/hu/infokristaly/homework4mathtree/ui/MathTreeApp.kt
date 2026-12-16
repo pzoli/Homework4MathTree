@@ -1298,10 +1298,28 @@ fun MathTreeApp(
                                             fontFamily = FontFamily.Monospace
                                         )
 
-                                        SuggestionChip(
-                                            onClick = {},
-                                            label = { Text("Típus: $varType", fontSize = 11.sp) }
-                                        )
+                                        var varTypeDropdownExpanded by remember { mutableStateOf(false) }
+
+                                        Box {
+                                            SuggestionChip(
+                                                onClick = { varTypeDropdownExpanded = true },
+                                                label = { Text("Típus: $varType ▾", fontSize = 11.sp) }
+                                            )
+                                            DropdownMenu(
+                                                expanded = varTypeDropdownExpanded,
+                                                onDismissRequest = { varTypeDropdownExpanded = false }
+                                            ) {
+                                                listOf("NumberNode", "BooleanNode", "StringNode", "VariableNode").forEach { typeOpt ->
+                                                    DropdownMenuItem(
+                                                        text = { Text(typeOpt) },
+                                                        onClick = {
+                                                            viewModel.updateVariableType(varName, typeOpt)
+                                                            varTypeDropdownExpanded = false
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
 
                                     IconButton(
@@ -1313,74 +1331,26 @@ fun MathTreeApp(
                                     }
                                 }
 
-                                if (isClassDefType) {
-                                    // HA A VÁLTOZÓ TÍPUSA CLASSDEF (PL. ALMAFA VAGY ALMA)
-                                    val varObj = objectsList[varName]
-                                    if (varObj != null) {
-                                        RecursiveObjectPropertiesEditor(
-                                            parentPath = varName,
-                                            properties = varObj.properties,
-                                            className = varObj.className,
-                                            classDefsList = classDefsList,
-                                            objectsList = objectsList,
-                                            depth = 1,
-                                            onPropertyCommit = { path, valStr ->
-                                                viewModel.updateObjectProperty(path, valStr)
-                                            },
-                                            onCreateSubObject = { pPath, pName, targetClass ->
-                                                viewModel.createAndLinkSubObject(pPath, pName, targetClass)
-                                            },
-                                            onNullifySubObject = { path ->
-                                                viewModel.nullifyObjectProperty(path)
-                                            }
-                                        )
-                                    } else {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 12.dp, top = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = "📦 $varName ($varType) = null",
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            OutlinedButton(
-                                                onClick = {
-                                                    viewModel.updateVariableType(varName, varType)
-                                                },
-                                                shape = RoundedCornerShape(8.dp)
-                                            ) {
-                                                Text("➕ Alobjektum Létrehozása ($varType)", fontSize = 11.sp)
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    // PRIMITÍV TÍPUSÚ VÁLTOZÓ
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Text(
-                                            text = "  Érték =",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                            modifier = Modifier.widthIn(min = 80.dp)
-                                        )
-                                        VariableValueInputField(
-                                            varName = varName,
-                                            initialValue = varValStr,
-                                            onValueCommit = { newVal ->
-                                                viewModel.updateVariableInput(varName, newVal)
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "  Érték =",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        modifier = Modifier.widthIn(min = 80.dp)
+                                    )
+                                    VariableValueInputField(
+                                        varName = varName,
+                                        initialValue = varValStr,
+                                        onValueCommit = { newVal ->
+                                            viewModel.updateVariableInput(varName, newVal)
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
                             }
                         }
@@ -1652,10 +1622,7 @@ fun MathTreeApp(
 
     // Új változó hozzáadása párbeszédablak
     if (showAddVarDialog) {
-        val builtInTypes = remember { listOf("NumberNode", "BooleanNode", "StringNode", "VariableNode") }
-        val availableTypes = remember(formattedWorkspaceClassNames) {
-            (builtInTypes + listOf("ArrayList") + formattedWorkspaceClassNames).distinct()
-        }
+        val availableTypes = remember { listOf("NumberNode", "BooleanNode", "StringNode", "VariableNode") }
 
         AlertDialog(
             onDismissRequest = { showAddVarDialog = false },

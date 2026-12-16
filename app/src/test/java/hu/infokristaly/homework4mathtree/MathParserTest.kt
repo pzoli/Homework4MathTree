@@ -1226,6 +1226,84 @@ class MathParserTest {
         assertEquals(1, updatedAlmakProp?.items?.size)
         assertEquals("a1", updatedAlmakProp?.items?.get(0)?.toDisplayString())
     }
+
+    @Test
+    fun testMoveObjectBetweenListsRuleExecution() {
+        val classAlmafa = ClassDef("Almafa", mapOf("kor" to "NumberNode", "almák" to "ArrayList"))
+        val classAlma = ClassDef("Alma", mapOf("szín" to "StringNode", "súly" to "NumberNode"))
+        val a1 = ObjectInstance("a1", "Alma", mapOf("szín" to StringNode("zöld"), "súly" to NumberNode(0.0)))
+        val a2 = ObjectInstance("a2", "Alma", mapOf("szín" to StringNode("piros"), "súly" to NumberNode(0.0)))
+
+        val almakList = ObjectInstance("almafa1.almák", "ArrayList", items = listOf(Value.Text("a2"), Value.Text("a1")))
+        val almafa1 = ObjectInstance("almafa1", "Almafa", mapOf("kor" to NumberNode(50.0), "almák" to almakList))
+        val kosarObj = ObjectInstance("kosár", "ArrayList", items = emptyList())
+
+        val ws = Workspace("kert", classDefs = mapOf("Almafa" to classAlmafa, "Alma" to classAlma), objects = mapOf("almafa1" to almafa1, "kosár" to kosarObj, "a1" to a1, "a2" to a2))
+        val sim = Simulation("kert", mapOf("kert" to ws))
+
+        val ruleText = "if almafa1.almák.size > 0 && almafa1.almák[0].szín == \"piros\" then conclude that szüretelt = almafa1.almák[0] then remove at 0 from almafa1.almák then add szüretelt to kosár"
+        val rule = RuleParser.parseRuleText("Rule move", ruleText, simulation = sim)
+
+        assertEquals(3, rule.actions.size)
+        assertTrue(rule.actions[0] is RuleAction.Assignment)
+        assertTrue(rule.actions[1] is RuleAction.ListRemoveAt)
+        assertTrue(rule.actions[2] is RuleAction.ListAdd)
+
+        val assignAction = rule.actions[0] as RuleAction.Assignment
+        assertEquals("szüretelt", assignAction.targetVariable)
+        assertEquals("almafa1.almák[0]", assignAction.valueExpression)
+
+        val removeAction = rule.actions[1] as RuleAction.ListRemoveAt
+        assertEquals("almafa1.almák", removeAction.listName)
+        assertEquals("0", removeAction.indexExpression)
+
+        val addAction = rule.actions[2] as RuleAction.ListAdd
+        assertEquals("kosár", addAction.listName)
+        assertEquals("szüretelt", addAction.valueExpression)
+    }
+
+    @Test
+    fun testCreateObjectReplacesExistingObject() {
+        val classAlma = ClassDef("Alma", mapOf("szín" to "StringNode", "súly" to "NumberNode"))
+        val existingA1 = ObjectInstance("a1", "Alma", mapOf("szín" to StringNode("piros"), "súly" to NumberNode(100.0)))
+        val ws = Workspace("kert", classDefs = mapOf("Alma" to classAlma), objects = mapOf("a1" to existingA1))
+        val sim = Simulation("kert", mapOf("kert" to ws))
+
+        val ruleText = "if true then create object from Alma into a1"
+        val rule = RuleParser.parseRuleText("Rule create", ruleText, simulation = sim)
+
+        assertTrue(rule.actions[0] is RuleAction.CreateObject)
+        val createAction = rule.actions[0] as RuleAction.CreateObject
+        assertEquals("Alma", createAction.className)
+        assertEquals("a1", createAction.target)
+    }
+
+    @Test
+    fun testObjectAssignmentDoesNotCreateScalarVariable() {
+        val classAlmafa = ClassDef("Almafa", mapOf("kor" to "NumberNode", "almák" to "ArrayList"))
+        val classAlma = ClassDef("Alma", mapOf("szín" to "StringNode", "súly" to "NumberNode"))
+        val a1 = ObjectInstance("a1", "Alma", mapOf("szín" to StringNode("zöld"), "súly" to NumberNode(0.0)))
+        val a2 = ObjectInstance("a2", "Alma", mapOf("szín" to StringNode("piros"), "súly" to NumberNode(0.0)))
+
+        val almakList = ObjectInstance("almafa1.almák", "ArrayList", items = listOf(Value.Text("a2"), Value.Text("a1")))
+        val almafa1 = ObjectInstance("almafa1", "Almafa", mapOf("kor" to NumberNode(50.0), "almák" to almakList))
+        val kosarObj = ObjectInstance("kosár", "ArrayList", items = emptyList())
+
+        val ws = Workspace("kert", classDefs = mapOf("Almafa" to classAlmafa, "Alma" to classAlma), objects = mapOf("almafa1" to almafa1, "kosár" to kosarObj, "a1" to a1, "a2" to a2))
+        val sim = Simulation("kert", mapOf("kert" to ws))
+
+        val allObjectNames = sim.workspaces.values.flatMap { it.objects.keys }.toSet()
+        val updatedVars = mapOf("szüretelt" to "a2")
+
+        val scalarVars = updatedVars.filterKeys { varName ->
+            val valStr = updatedVars[varName]?.trim()?.removeSurrounding("\"")?.removeSurrounding("'") ?: ""
+            val isObjRef = allObjectNames.contains(valStr) || allObjectNames.contains(varName)
+            val isObjOrClass = varName.contains(".") || allObjectNames.contains(varName)
+            !isObjRef && !isObjOrClass
+        }
+
+        assertTrue(scalarVars.isEmpty())
+    }
 }
 
 

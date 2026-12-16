@@ -788,6 +788,22 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                             val valueChanged = oldValue != newDisplayStr
                                             updatedVars[action.targetVariable] = newDisplayStr
 
+                                            withContext(Dispatchers.Main) {
+                                                val freshWs = simulation.workspaces[currentRuleWsName] ?: activeWorkspace
+                                                val targetObj = freshWs.objects[action.targetVariable]
+                                                if (targetObj != null) {
+                                                    val sourceObjName = newDisplayStr.trim().removeSurrounding("\"").removeSurrounding("'")
+                                                    val sourceObj = freshWs.objects[sourceObjName]
+                                                    if (sourceObj != null) {
+                                                        val updatedTargetObj = targetObj.copy(properties = sourceObj.properties, items = sourceObj.items)
+                                                        val updatedObjects = freshWs.objects + (action.targetVariable to updatedTargetObj)
+                                                        val updatedWs = freshWs.copy(objects = updatedObjects)
+                                                        val updatedWorkspaces = simulation.workspaces + (currentRuleWsName to updatedWs)
+                                                        simulation = simulation.copy(workspaces = updatedWorkspaces)
+                                                    }
+                                                }
+                                            }
+
                                             if (valueChanged && currentRule.mayCauseChaining) {
                                                 val target = action.targetVariable
                                                 val allRules = simulation.workspaces.values.flatMap { it.rules }
@@ -834,14 +850,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                             val targetClassDef = findClassDef(targetClass, freshWs)
                                             val isArrayList = targetClass.equals("ArrayList", ignoreCase = true) || targetClass.equals("List", ignoreCase = true)
 
-                                            val alreadyExists = if (target.contains(".")) {
-                                                val resolvedVal = resolveObjectPropertyPath(target, freshWs, simulation)
-                                                resolvedVal != null && resolvedVal.toDisplayString().isNotEmpty()
-                                            } else {
-                                                freshWs.objects.containsKey(target)
-                                            }
-
-                                            if (!alreadyExists && (targetClassDef != null || isArrayList)) {
+                                            if (targetClassDef != null || isArrayList) {
                                                 val subProps = mutableMapOf<String, Any>()
                                                 targetClassDef?.properties?.forEach { (pName, pType) ->
                                                     subProps[pName] = createTypedPropertyValue(pType, "")
@@ -1189,12 +1198,29 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                     withContext(Dispatchers.Main) {
                         ruleResults = resultsMap.toMap()
                         val latestWs = simulation.workspaces[currentRuleWsName] ?: activeWorkspace
-                        val mergedVars = latestWs.variables + updatedVars
+
+                        val allObjectNames = simulation.workspaces.values.flatMap { it.objects.keys }.toSet()
+                        val allClassNames = simulation.workspaces.values.flatMap { it.classDefs.keys }.toSet()
+                        val allWsNames = simulation.workspaces.keys.toSet()
+
+                        val scalarVars = updatedVars.filterKeys { varName ->
+                            val valStr = updatedVars[varName]?.trim()?.removeSurrounding("\"")?.removeSurrounding("'") ?: ""
+                            val isObjRef = allObjectNames.contains(valStr) || allObjectNames.contains(varName)
+                            val isObjOrClass = varName.contains(".") ||
+                                    allObjectNames.contains(varName) ||
+                                    allClassNames.contains(varName) ||
+                                    allWsNames.any { it.equals(varName, ignoreCase = true) }
+
+                            !isObjRef && !isObjOrClass
+                        }
+
+                        val mergedVars = latestWs.variables + scalarVars
                         if (mergedVars != latestWs.variables) {
                             val updatedWs = latestWs.copy(variables = mergedVars)
                             val updatedWorkspaces = simulation.workspaces + (currentRuleWsName to updatedWs)
                             simulation = simulation.copy(workspaces = updatedWorkspaces)
                         }
+                        autoDetectVariables()
                     }
 
                 }
@@ -1249,9 +1275,13 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         val updatedVars = currentWs.variables.toMutableMap()
         var changed = false
 
+        val allObjectNames = simulation.workspaces.values.flatMap { it.objects.keys }.toSet()
+
         val keysToRemove = updatedVars.keys.filter { varName ->
+            val valStr = updatedVars[varName]?.trim()?.removeSurrounding("\"")?.removeSurrounding("'") ?: ""
             varName.contains(".") ||
-            currentWs.objects.containsKey(varName) ||
+            allObjectNames.contains(varName) ||
+            allObjectNames.contains(valStr) ||
             currentWs.classDefs.containsKey(varName) ||
             simulation.workspaces.keys.any { wsName -> wsName.equals(varName, ignoreCase = true) } ||
             simulation.workspaces.values.any { ws -> ws.objects.containsKey(varName) || ws.classDefs.containsKey(varName) } ||
