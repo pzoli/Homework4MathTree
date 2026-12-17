@@ -190,8 +190,8 @@ fun MathTreeApp(
     ) { uri: Uri? ->
         uri?.let {
             try {
-                context.contentResolver.openOutputStream(it)?.use { stream ->
-                    stream.write(viewModel.exportSimulationToJson().toByteArray())
+                context.contentResolver.openOutputStream(it, "rwt")?.use { stream ->
+                    stream.write(viewModel.exportSimulationToJson().toByteArray(Charsets.UTF_8))
                 }
             } catch (e: Exception) {
                 viewModel.errorMessage = "Hiba a fájl mentése során: ${e.message}"
@@ -350,6 +350,32 @@ fun MathTreeApp(
         }
     }
 
+    // ObjectRefsAdminActivity indító
+    val objectRefsAdminLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val data = result.data ?: return@rememberLauncherForActivityResult
+            val returnedRefsList = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                data.getSerializableExtra(ObjectRefsAdminActivity.EXTRA_OBJECT_REFS, ArrayList::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                data.getSerializableExtra(ObjectRefsAdminActivity.EXTRA_OBJECT_REFS) as? ArrayList<*>
+            }
+            val returnedObjectsList = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                data.getSerializableExtra(ObjectRefsAdminActivity.EXTRA_OBJECTS_LIST, ArrayList::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                data.getSerializableExtra(ObjectRefsAdminActivity.EXTRA_OBJECTS_LIST) as? ArrayList<*>
+            }
+            if (returnedRefsList != null && returnedObjectsList != null) {
+                val refsMap = returnedRefsList.filterIsInstance<ObjectInstance>().associateBy { it.id }
+                val objsMap = returnedObjectsList.filterIsInstance<ObjectInstance>().associateBy { it.name }
+                viewModel.updateObjectRefs(refsMap, objsMap)
+            }
+        }
+    }
+
     // Munkaterület hozzáadása dialog
     var showAddWsDialog by rememberSaveable { mutableStateOf(false) }
     var newWsNameInput by rememberSaveable { mutableStateOf("") }
@@ -382,6 +408,17 @@ fun MathTreeApp(
                     )
                 },
                 actions = {
+                    TextButton(onClick = {
+                        ObjectRefsAdminActivity.launch(
+                            context = context,
+                            launcher = objectRefsAdminLauncher,
+                            objectRefs = viewModel.objectRefsList.values.toList(),
+                            classDefs = allSimulationClassDefsList,
+                            objects = objectsList.values.toList()
+                        )
+                    }) {
+                        Text("📦 Referencia Tár", fontWeight = FontWeight.Bold)
+                    }
                     TextButton(onClick = { exportFileLauncher.launch("mathtree_simulation.json") }) {
                         Text("💾 Mentés Fájlba", fontWeight = FontWeight.Bold)
                     }
@@ -821,20 +858,35 @@ fun MathTreeApp(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
-                        TextButton(
-                            onClick = {
-                                val defaultClass = classDefsList.keys.firstOrNull() ?: "Alma"
-                                ObjectInstanceEditorActivity.launch(
-                                    context = context,
-                                    launcher = objectInstanceEditorLauncher,
-                                    defaultName = "",
-                                    defaultClassName = defaultClass,
-                                    classDefs = allSimulationClassDefsList,
-                                    objects = objectsList.values.toList()
-                                )
+                        Row {
+                            TextButton(
+                                onClick = {
+                                    ObjectRefsAdminActivity.launch(
+                                        context = context,
+                                        launcher = objectRefsAdminLauncher,
+                                        objectRefs = viewModel.objectRefsList.values.toList(),
+                                        classDefs = allSimulationClassDefsList,
+                                        objects = objectsList.values.toList()
+                                    )
+                                }
+                            ) {
+                                Text("📦 Admin", fontWeight = FontWeight.Bold)
                             }
-                        ) {
-                            Text("+ Új Objektum", fontWeight = FontWeight.Bold)
+                            TextButton(
+                                onClick = {
+                                    val defaultClass = classDefsList.keys.firstOrNull() ?: "Alma"
+                                    ObjectInstanceEditorActivity.launch(
+                                        context = context,
+                                        launcher = objectInstanceEditorLauncher,
+                                        defaultName = "",
+                                        defaultClassName = defaultClass,
+                                        classDefs = allSimulationClassDefsList,
+                                        objects = objectsList.values.toList()
+                                    )
+                                }
+                            ) {
+                                Text("+ Új Objektum", fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
 
@@ -872,6 +924,10 @@ fun MathTreeApp(
                                             SuggestionChip(
                                                 onClick = {},
                                                 label = { Text("Típus: ${obj.className}", fontSize = 11.sp) }
+                                            )
+                                            SuggestionChip(
+                                                onClick = {},
+                                                label = { Text("Hivatkozások: ${obj.refCount}", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                                             )
                                         }
 
@@ -911,6 +967,36 @@ fun MathTreeApp(
                                                 Text("🗑️", fontSize = 16.sp)
                                             }
                                         }
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = obj.id,
+                                            onValueChange = {},
+                                            readOnly = true,
+                                            label = { Text("ID (Csak olvasható String)") },
+                                            modifier = Modifier.weight(1.6f),
+                                            singleLine = true,
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                                                disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        )
+                                        OutlinedTextField(
+                                            value = obj.refCount.toString(),
+                                            onValueChange = {},
+                                            readOnly = true,
+                                            label = { Text("refCount (String)") },
+                                            modifier = Modifier.weight(1f),
+                                            singleLine = true,
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                                                disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        )
                                     }
 
                                     if (obj.className.equals("ArrayList", ignoreCase = true) || obj.className.equals("List", ignoreCase = true)) {

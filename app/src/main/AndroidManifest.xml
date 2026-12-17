@@ -53,6 +53,12 @@
             android:label="Lista Szerkesztő (Kibontott Nézet)"
             android:theme="@style/Theme.Homework4MathTree"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.ObjectRefsAdminActivity"
+            android:exported="false"
+            android:label="Referencia Tár Szerkesztő"
+            android:theme="@style/Theme.Homework4MathTree"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>

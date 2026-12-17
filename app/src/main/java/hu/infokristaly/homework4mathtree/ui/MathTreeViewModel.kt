@@ -116,6 +116,9 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
     val objectsList: Map<String, ObjectInstance>
         get() = activeWorkspace.objects
 
+    val objectRefsList: Map<String, ObjectInstance>
+        get() = activeWorkspace.objectRefs
+
     init {
         loadAutoSaveSimulation()
         syncTimers()
@@ -453,7 +456,8 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
             return
         }
         val updatedObjects = activeWorkspace.objects + (objectInstance.name to objectInstance)
-        val currentWs = activeWorkspace.copy(objects = updatedObjects)
+        val updatedRefs = activeWorkspace.objectRefs + (objectInstance.id to objectInstance)
+        val currentWs = activeWorkspace.copy(objects = updatedObjects, objectRefs = updatedRefs)
         updateCurrentWorkspace(currentWs)
         evaluateRulesForChange(objectInstance.name)
         validateAllRulesAndRunValid()
@@ -480,9 +484,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         }
 
         val updatedWs = currentWs.copy(objects = updatedObjects)
-        val updatedWorkspaces = simulation.workspaces + (updatedWs.name to updatedWs)
-        simulation = simulation.copy(workspaces = updatedWorkspaces)
-        autoSaveSimulation()
+        updateCurrentWorkspace(updatedWs)
     }
 
     fun updateObjectProperty(propertyPath: String, newValueStr: String) {
@@ -492,7 +494,9 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
             currentWorkspace = activeWorkspace,
             simulation = simulation
         )
-        simulation = updatedSim
+        val ws = updatedSim.workspaces[activeWorkspace.name] ?: activeWorkspace
+        val cleanedWs = ObjectPropertyResolver.updateRefCountsAndCleanup(ws)
+        simulation = updatedSim.copy(workspaces = updatedSim.workspaces + (cleanedWs.name to cleanedWs))
         autoDetectVariables()
         evaluateRulesForChange(propertyPath)
         autoSaveSimulation()
@@ -508,7 +512,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         )
         val ws = updatedSim.workspaces[activeWorkspace.name] ?: activeWorkspace
         val cleanedObjects = ws.objects - propertyPath
-        val cleanedWs = ws.copy(objects = cleanedObjects)
+        val cleanedWs = ObjectPropertyResolver.updateRefCountsAndCleanup(ws.copy(objects = cleanedObjects))
         val finalSim = updatedSim.copy(workspaces = updatedSim.workspaces + (cleanedWs.name to cleanedWs))
 
         simulation = finalSim
@@ -525,9 +529,19 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
             currentWorkspace = activeWorkspace,
             simulation = simulation
         )
-        simulation = updatedSim
+        val ws = updatedSim.workspaces[activeWorkspace.name] ?: activeWorkspace
+        val cleanedWs = ObjectPropertyResolver.updateRefCountsAndCleanup(ws)
+        simulation = updatedSim.copy(workspaces = updatedSim.workspaces + (cleanedWs.name to cleanedWs))
         autoDetectVariables()
         autoSaveSimulation()
+    }
+
+    fun updateObjectRefs(newRefs: Map<String, ObjectInstance>, newObjects: Map<String, ObjectInstance>) {
+        val currentWs = activeWorkspace.copy(
+            objects = newObjects,
+            objectRefs = newRefs
+        )
+        updateCurrentWorkspace(currentWs)
     }
 
     fun createAndLinkSubObject(parentPath: String, propName: String, targetClassName: String) {
@@ -1323,7 +1337,8 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun updateCurrentWorkspace(updatedWs: Workspace) {
-        val updatedWorkspaces = simulation.workspaces + (updatedWs.name to updatedWs)
+        val cleanedWs = ObjectPropertyResolver.updateRefCountsAndCleanup(updatedWs)
+        val updatedWorkspaces = simulation.workspaces + (cleanedWs.name to cleanedWs)
         simulation = simulation.copy(workspaces = updatedWorkspaces)
         autoDetectVariables()
         autoSaveSimulation()

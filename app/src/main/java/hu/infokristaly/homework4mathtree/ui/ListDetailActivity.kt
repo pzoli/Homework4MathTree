@@ -274,8 +274,10 @@ fun ListDetailScreen(
                 }
             } else {
                 listObjState.items.forEachIndexed { index, itemValue ->
-                    val rawStr = itemValue.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
-                    val referencedObj = objectsMapState[rawStr] ?: objectsMapState.values.find { it.id == rawStr || it.name.equals(rawStr, ignoreCase = true) }
+                    val rawStr = if (itemValue is Value.ObjectRefNode) itemValue.id else itemValue.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
+                    val referencedObj = objectsMapState.values.find { it.id == rawStr }
+                        ?: objectsMapState[rawStr]
+                        ?: objectsMapState.values.find { it.name.equals(rawStr, ignoreCase = true) }
 
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -317,13 +319,17 @@ fun ListDetailScreen(
 
                                     if (referencedObj != null) {
                                         Text(
-                                            text = "🍏 ${referencedObj.name} (Típus: ${referencedObj.className})",
+                                            text = "🍏 ${referencedObj.name}",
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 15.sp
                                         )
                                         SuggestionChip(
                                             onClick = {},
                                             label = { Text("Típus: ${referencedObj.className}", fontSize = 11.sp) }
+                                        )
+                                        SuggestionChip(
+                                            onClick = {},
+                                            label = { Text("Hivatkozások: ${referencedObj.refCount}", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                                         )
                                     } else {
                                         Text(
@@ -349,8 +355,37 @@ fun ListDetailScreen(
                                 }
                             }
 
-                            // HA HIERARCHIKUS OBJEKTUM REFERENCIA
                             if (referencedObj != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedTextField(
+                                        value = referencedObj.id,
+                                        onValueChange = {},
+                                        readOnly = true,
+                                        label = { Text("ID (Csak olvasható String)") },
+                                        modifier = Modifier.weight(1.6f),
+                                        singleLine = true,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                                            disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    )
+                                    OutlinedTextField(
+                                        value = referencedObj.refCount.toString(),
+                                        onValueChange = {},
+                                        readOnly = true,
+                                        label = { Text("refCount (String)") },
+                                        modifier = Modifier.weight(1f),
+                                        singleLine = true,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                                            disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    )
+                                }
+
                                 Text(
                                     text = "Objektum tulajdonságai kibontva:",
                                     fontSize = 12.sp,
@@ -517,12 +552,17 @@ fun ListDetailScreen(
                     onClick = {
                         val input = newItemValueInput.trim()
                         if (input.isNotEmpty()) {
-                            val num = input.toDoubleOrNull()
-                            val bool = if (input.lowercase() == "true") true else if (input.lowercase() == "false") false else null
-                            val newValue = when {
-                                num != null -> Value.Number(num)
-                                bool != null -> Value.Bool(bool)
-                                else -> Value.Text(input)
+                            val targetObj = objectsMapState.values.find { it.id == input || it.name.equals(input, ignoreCase = true) } ?: objectsMapState[input]
+                            val newValue = if (targetObj != null) {
+                                Value.ObjectRefNode(targetObj.id)
+                            } else {
+                                val num = input.toDoubleOrNull()
+                                val bool = if (input.lowercase() == "true" || input.lowercase() == "igaz") true else if (input.lowercase() == "false" || input.lowercase() == "hamis") false else null
+                                when {
+                                    num != null -> Value.Number(num)
+                                    bool != null -> Value.Bool(bool)
+                                    else -> Value.Text(input)
+                                }
                             }
                             listObjState = listObjState.copy(items = listObjState.items + newValue)
                         }
@@ -559,8 +599,8 @@ private fun resolvePropertyType(
 }
 
 fun getElemType(value: Value, objectsMap: Map<String, ObjectInstance>): String {
-    val rawStr = value.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
-    val referencedObj = objectsMap[rawStr]
+    val objId = if (value is Value.ObjectRefNode) value.id else value.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
+    val referencedObj = objectsMap.values.find { it.id == objId } ?: objectsMap[objId] ?: objectsMap.values.find { it.name.equals(objId, ignoreCase = true) }
     if (referencedObj != null) {
         return referencedObj.className
     }
@@ -569,5 +609,6 @@ fun getElemType(value: Value, objectsMap: Map<String, ObjectInstance>): String {
         is Value.Bool -> "BooleanNode"
         is Value.Text -> "StringNode"
         is Value.ListValue -> "ArrayList"
+        is Value.ObjectRefNode -> "ObjectRefNode"
     }
 }

@@ -37,7 +37,7 @@ object SimulationJsonSerializer {
         val propsStr = if (propsEntries.isEmpty()) "{}" else {
             "{\n" + propsEntries.joinToString(",\n") { (k, v) ->
                 val valStr = when (v) {
-                    is ObjectInstance -> "\n" + objectInstanceToJson(v, depth + 3)
+                    is ObjectInstance -> objectInstanceToJson(v, depth + 2).trimStart()
                     is ExpressionNode -> "\"${escapeJson(v.getValue().toDisplayString())}\""
                     is Value -> "\"${escapeJson(v.toDisplayString())}\""
                     else -> "\"${escapeJson(v.toString())}\""
@@ -48,11 +48,15 @@ object SimulationJsonSerializer {
 
         val itemsStr = if (obj.items.isEmpty()) "[]" else {
             "[\n" + obj.items.joinToString(",\n") { item ->
-                "$i2\"${escapeJson(item.toDisplayString())}\""
+                val str = when (item) {
+                    is Value.ObjectRefNode -> item.id
+                    else -> item.toDisplayString()
+                }
+                "$i2\"${escapeJson(str)}\""
             } + "\n$i1]"
         }
 
-        return "$i0{\n$i1\"id\": \"${escapeJson(obj.id)}\",\n$i1\"name\": \"${escapeJson(obj.name)}\",\n$i1\"className\": \"${escapeJson(obj.className)}\",\n$i1\"properties\": $propsStr,\n$i1\"items\": $itemsStr\n$i0}"
+        return "$i0{\n$i1\"id\": \"${escapeJson(obj.id)}\",\n$i1\"name\": \"${escapeJson(obj.name)}\",\n$i1\"className\": \"${escapeJson(obj.className)}\",\n$i1\"refCount\": ${obj.refCount},\n$i1\"properties\": $propsStr,\n$i1\"items\": $itemsStr\n$i0}"
     }
 
     fun timerToJson(timer: Timer, depth: Int = 0): String {
@@ -158,6 +162,10 @@ object SimulationJsonSerializer {
             "[\n" + workspace.objects.values.joinToString(",\n") { objectInstanceToJson(it, depth + 2) } + "\n$i1]"
         }
 
+        val objectRefsStr = if (workspace.objectRefs.isEmpty()) "[]" else {
+            "[\n" + workspace.objectRefs.values.joinToString(",\n") { objectInstanceToJson(it, depth + 2) } + "\n$i1]"
+        }
+
         return "$i0{\n" +
             "$i1\"name\": \"${escapeJson(workspace.name)}\",\n" +
             "$i1\"variables\": $varsStr,\n" +
@@ -166,7 +174,8 @@ object SimulationJsonSerializer {
             "$i1\"rules\": $rulesStr,\n" +
             "$i1\"timers\": $timersStr,\n" +
             "$i1\"classDefs\": $classDefsStr,\n" +
-            "$i1\"objects\": $objectsStr\n" +
+            "$i1\"objects\": $objectsStr,\n" +
+            "$i1\"objectRefs\": $objectRefsStr\n" +
             "$i0}"
     }
 

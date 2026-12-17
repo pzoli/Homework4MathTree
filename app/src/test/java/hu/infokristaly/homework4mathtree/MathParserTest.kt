@@ -1349,6 +1349,25 @@ class MathParserTest {
         val deleteAction = rule.actions[0] as RuleAction.DeleteObject
         assertEquals("a1", deleteAction.target)
     }
+
+    @Test
+    fun testExportAndImportSimulationJsonRoundtrip() {
+        val classAlma = ClassDef("Alma", mapOf("szín" to "StringNode"))
+        val a1 = ObjectInstance(name = "a1", className = "Alma", properties = mapOf("szín" to StringNode("zöld")))
+        val listObj = ObjectInstance(name = "kosár", className = "ArrayList", items = listOf(Value.ObjectRefNode(a1.id)))
+        val ws = Workspace("kert", classDefs = mapOf("Alma" to classAlma), objects = mapOf("a1" to a1, "kosár" to listObj))
+        val sim = Simulation("kert", mapOf("kert" to ws))
+
+        val json = sim.toJsonString()
+        assertFalse(json.contains("}   \""))
+
+        val importedSim = Simulation.fromJsonString(json)
+        val importedWs = importedSim.getActiveWorkspace()
+        assertNotNull(importedWs.objects["kosár"])
+        val importedKosar = importedWs.objects["kosár"]!!
+        assertEquals(1, importedKosar.items.size)
+        assertTrue(importedKosar.items[0] is Value.ObjectRefNode || importedKosar.items[0].toDisplayString() == a1.id)
+    }
 }
 
 

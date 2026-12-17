@@ -12,12 +12,14 @@ sealed class Value : java.io.Serializable {
     data class Text(val value: String) : Value()
     data class Bool(val value: Boolean) : Value()
     data class ListValue(val elements: List<Value> = emptyList()) : Value()
+    data class ObjectRefNode(val id: String) : Value()
 
     fun toDouble(): Double = when (this) {
         is Number -> value
         is Bool -> if (value) 1.0 else 0.0
         is Text -> value.toDoubleOrNull() ?: 0.0
         is ListValue -> elements.size.toDouble()
+        is ObjectRefNode -> 1.0
     }
 
     fun toBoolean(): Boolean = when (this) {
@@ -25,6 +27,7 @@ sealed class Value : java.io.Serializable {
         is Number -> value != 0.0
         is Text -> value.isNotEmpty() && value.lowercase() != "false" && value.lowercase() != "hamis" && value != "0"
         is ListValue -> elements.isNotEmpty()
+        is ObjectRefNode -> id.isNotEmpty()
     }
 
     fun toDisplayString(): String = when (this) {
@@ -32,7 +35,19 @@ sealed class Value : java.io.Serializable {
         is Text -> value
         is Bool -> if (value) "true (igaz)" else "false (hamis)"
         is ListValue -> "[${elements.joinToString(", ") { it.toDisplayString() }}]"
+        is ObjectRefNode -> id
     }
+}
+
+/**
+ * Objektum Referencia Kifejezés Csomópont (ObjectRefNode).
+ * Tartalmazza a hivatkozott objektum egyedi azonosítóját (id).
+ */
+class ObjectRefNode(val id: String) : ExpressionNode() {
+    override fun getValue(): Value = Value.ObjectRefNode(id)
+    override val symbol: String = "Ref($id)"
+    override val description: String = "Objektum Referencia Csomópont ($id)"
+    override val isLeaf: Boolean get() = true
 }
 
 /**

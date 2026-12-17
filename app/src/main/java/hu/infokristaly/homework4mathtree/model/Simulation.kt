@@ -37,7 +37,8 @@ data class ObjectInstance(
     val className: String,                       // Az Osztály (ClassDef) neve (pl. "Alma", "ArrayList")
     val properties: Map<String, Any> = emptyMap(), // Mezőnév -> Típusos Érték
     val items: List<Value> = emptyList(),        // Lista típusú objektumok elemei
-    val id: String = UUID.randomUUID().toString() // Egyedi azonosító (mint a Java objektum-referenciák)
+    val id: String = UUID.randomUUID().toString(), // Egyedi azonosító (mint a Java objektum-referenciák)
+    val refCount: Int = 1                        // Hivatkozók száma (reference count)
 ) : java.io.Serializable {
 
     fun toJsonString(): String = SimulationJsonSerializer.objectInstanceToJson(this)
@@ -48,6 +49,7 @@ data class ObjectInstance(
             val id = map["id"]?.toString() ?: UUID.randomUUID().toString()
             val name = map["name"]?.toString() ?: "Object"
             val className = map["className"]?.toString() ?: "ClassDef"
+            val refCount = (map["refCount"] as? Number)?.toInt() ?: 1
             val props = mutableMapOf<String, Any>()
             (map["properties"] as? Map<String, Any?>)?.forEach { (k, v) ->
                 if (v is Map<*, *>) {
@@ -67,7 +69,7 @@ data class ObjectInstance(
                     itemsList.add(parseVariableValue(itemAny.toString()))
                 }
             }
-            return ObjectInstance(name = name, className = className, properties = props.toMap(), items = itemsList.toList(), id = id)
+            return ObjectInstance(name = name, className = className, properties = props.toMap(), items = itemsList.toList(), id = id, refCount = refCount)
         }
     }
 }
@@ -766,7 +768,8 @@ data class Workspace(
     val rules: List<Rule> = emptyList(),
     val timers: List<Timer> = emptyList(),
     val classDefs: Map<String, ClassDef> = emptyMap(),
-    val objects: Map<String, ObjectInstance> = emptyMap()
+    val objects: Map<String, ObjectInstance> = emptyMap(),
+    val objectRefs: Map<String, ObjectInstance> = emptyMap()
 ) {
     fun getVariableType(varName: String): String {
         val explicitType = variableTypes[varName]
@@ -833,7 +836,44 @@ data class Workspace(
                 objectsMap[obj.name] = obj
             }
 
-            return Workspace(name, varsMap.toMap(), varTypesMap.toMap(), funcsList.toList(), rulesList.toList(), timersList.toList(), classDefsMap.toMap(), objectsMap.toMap())
+            val objectRefsMap = mutableMapOf<String, ObjectInstance>()
+            val rawRefs = map["objectRefs"]
+            if (rawRefs is List<*>) {
+                rawRefs.forEach { item ->
+                    if (item is Map<*, *>) {
+                        val obj = ObjectInstance.fromMap(item as Map<String, Any?>)
+                        objectRefsMap[obj.id] = obj
+                    }
+                }
+            } else if (rawRefs is Map<*, *>) {
+                rawRefs.forEach { (_, v) ->
+                    if (v is Map<*, *>) {
+                        val obj = ObjectInstance.fromMap(v as Map<String, Any?>)
+                        objectRefsMap[obj.id] = obj
+                    }
+                }
+            }
+
+            val embeddedIds = mutableSetOf<String>()
+            fun collectEmbeddedIds(obj: ObjectInstance) {
+                obj.properties.values.forEach { propVal ->
+                    if (propVal is ObjectInstance) {
+                        embeddedIds.add(propVal.id)
+                        collectEmbeddedIds(propVal)
+                    }
+                }
+            }
+
+            if (objectRefsMap.isEmpty()) {
+                objectsMap.values.forEach { objectRefsMap[it.id] = it }
+            }
+
+            objectsMap.values.forEach { collectEmbeddedIds(it) }
+            objectRefsMap.values.forEach { collectEmbeddedIds(it) }
+
+            val cleanedObjectRefs = objectRefsMap.filterKeys { it !in embeddedIds }
+
+            return Workspace(name, varsMap.toMap(), varTypesMap.toMap(), funcsList.toList(), rulesList.toList(), timersList.toList(), classDefsMap.toMap(), objectsMap.toMap(), cleanedObjectRefs.toMap())
         }
     }
 }

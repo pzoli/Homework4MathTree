@@ -138,12 +138,16 @@ object ObjectPropertyResolver {
         if (trimmed.isEmpty()) return null
 
         ws.objects[trimmed]?.let { return it }
+        ws.objectRefs[trimmed]?.let { return it }
         ws.objects.values.find { it.id == trimmed || it.name.equals(trimmed, ignoreCase = true) }?.let { return it }
+        ws.objectRefs.values.find { it.id == trimmed || it.name.equals(trimmed, ignoreCase = true) }?.let { return it }
 
         if (simulation != null) {
             for (targetWs in simulation.workspaces.values) {
                 targetWs.objects[trimmed]?.let { return it }
+                targetWs.objectRefs[trimmed]?.let { return it }
                 targetWs.objects.values.find { it.id == trimmed || it.name.equals(trimmed, ignoreCase = true) }?.let { return it }
+                targetWs.objectRefs.values.find { it.id == trimmed || it.name.equals(trimmed, ignoreCase = true) }?.let { return it }
             }
         }
 
@@ -240,7 +244,8 @@ object ObjectPropertyResolver {
         val updatedRootObj = updateNestedObjectProperty(rootObj, parts.subList(partIdx + 1, parts.size), newValueStr, ws, simulation)
 
         val updatedObjects = ws.objects + (rootObjName to updatedRootObj)
-        val updatedWs = ws.copy(objects = updatedObjects)
+        val updatedRefs = ws.objectRefs + (updatedRootObj.id to updatedRootObj)
+        val updatedWs = ws.copy(objects = updatedObjects, objectRefs = updatedRefs)
         val updatedWorkspaces = simulation.workspaces + (wsName to updatedWs)
 
         return simulation.copy(workspaces = updatedWorkspaces)
@@ -323,7 +328,8 @@ object ObjectPropertyResolver {
         val updatedRootObj = updateNestedObjectObject(rootObj, parts.subList(partIdx + 1, parts.size), newSubObj, ws, simulation)
 
         val updatedObjects = ws.objects + (rootObjName to updatedRootObj)
-        val updatedWs = ws.copy(objects = updatedObjects)
+        val updatedRefs = ws.objectRefs + (updatedRootObj.id to updatedRootObj)
+        val updatedWs = ws.copy(objects = updatedObjects, objectRefs = updatedRefs)
         val updatedWorkspaces = simulation.workspaces + (wsName to updatedWs)
 
         return simulation.copy(workspaces = updatedWorkspaces)
@@ -432,13 +438,136 @@ object ObjectPropertyResolver {
         ws: Workspace,
         simulation: Simulation? = null
     ): Value {
+        if (value is Value.ObjectRefNode) return value
         val strVal = value.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
         if (strVal.isEmpty()) return value
         val targetObj = findObject(strVal, ws, simulation)
         return if (targetObj != null) {
-            Value.Text(targetObj.id)
+            Value.ObjectRefNode(targetObj.id)
         } else {
             value
         }
+    }
+
+    fun updateRefCountsAndCleanup(workspace: Workspace): Workspace {
+        var currentWs = workspace
+        var changed = true
+        var passes = 0
+        val maxPasses = 10
+
+        while (changed && passes < maxPasses) {
+            changed = false
+            passes++
+
+            val embeddedSubObjectIds = mutableSetOf<String>()
+            fun collectEmbeddedIds(obj: ObjectInstance) {
+                obj.properties.values.forEach { propVal ->
+                    if (propVal is ObjectInstance) {
+                        embeddedSubObjectIds.add(propVal.id)
+                        collectEmbeddedIds(propVal)
+                    }
+                }
+            }
+            currentWs.objects.values.forEach { collectEmbeddedIds(it) }
+            currentWs.objectRefs.values.forEach { collectEmbeddedIds(it) }
+
+            val candidateMap = mutableMapOf<String, ObjectInstance>()
+            currentWs.objectRefs.values.filter { it.id !in embeddedSubObjectIds }.forEach { candidateMap[it.id] = it }
+            currentWs.objects.values.filter { it.id !in embeddedSubObjectIds }.forEach { candidateMap[it.id] = it }
+
+            if (candidateMap.isEmpty()) break
+
+            val refCounts = mutableMapOf<String, Int>()
+            candidateMap.keys.forEach { refCounts[it] = 0 }
+
+            currentWs.objects.values.filter { it.id !in embeddedSubObjectIds }.forEach { rootObj ->
+                refCounts[rootObj.id] = (refCounts[rootObj.id] ?: 0) + 1
+            }
+
+            fun countReferencesInObj(containerObj: ObjectInstance) {
+                fun inspectProp(propVal: Any?) {
+                    when (propVal) {
+                        is ObjectInstance -> {
+                            propVal.properties.values.forEach { inspectProp(it) }
+                            propVal.items.forEach { item ->
+                                val strVal = if (item is Value.ObjectRefNode) item.id else item.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
+                                if (strVal.isNotEmpty()) {
+                                    val target = candidateMap[strVal] ?: candidateMap.values.find { it.name.equals(strVal, ignoreCase = true) }
+                                    if (target != null) {
+                                        refCounts[target.id] = (refCounts[target.id] ?: 0) + 1
+                                    }
+                                }
+                            }
+                        }
+                        else -> {
+                            val strVal = getPropertyValueAsString(propVal).trim().removeSurrounding("\"").removeSurrounding("'")
+                            if (strVal.isNotEmpty()) {
+                                val target = candidateMap[strVal] ?: candidateMap.values.find { it.name.equals(strVal, ignoreCase = true) }
+                                if (target != null && target.id != containerObj.id) {
+                                    refCounts[target.id] = (refCounts[target.id] ?: 0) + 1
+                                }
+                            }
+                        }
+                    }
+                }
+                containerObj.properties.values.forEach { inspectProp(it) }
+
+                containerObj.items.forEach { item ->
+                    val strVal = if (item is Value.ObjectRefNode) item.id else item.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
+                    if (strVal.isNotEmpty()) {
+                        val target = candidateMap[strVal] ?: candidateMap.values.find { it.name.equals(strVal, ignoreCase = true) }
+                        if (target != null) {
+                            refCounts[target.id] = (refCounts[target.id] ?: 0) + 1
+                        }
+                    }
+                }
+            }
+
+            candidateMap.values.forEach { obj ->
+                countReferencesInObj(obj)
+            }
+
+            val updatedCandidateMap = candidateMap.mapValues { (id, obj) ->
+                val count = refCounts[id] ?: 0
+                obj.copy(refCount = count)
+            }
+
+            val toRemoveIds = updatedCandidateMap.filter { (_, obj) ->
+                obj.refCount <= 0
+            }.keys
+
+            if (toRemoveIds.isNotEmpty()) {
+                changed = true
+            }
+
+            val finalRefs = updatedCandidateMap.filterKeys { it !in toRemoveIds }
+            val finalObjects = currentWs.objects.filterValues { it.id !in toRemoveIds }.mapValues { (_, obj) ->
+                finalRefs[obj.id] ?: obj
+            }
+
+            currentWs = currentWs.copy(
+                objects = finalObjects,
+                objectRefs = finalRefs
+            )
+        }
+
+        return currentWs
+    }
+
+    fun resolvePropertyType(
+        rootClassName: String,
+        relativePath: List<String>,
+        classDefsMap: Map<String, ClassDef>
+    ): String {
+        var currentClass = rootClassName
+        var foundType = "StringNode"
+        for (i in relativePath.indices) {
+            val seg = relativePath[i]
+            val cDef = classDefsMap[currentClass] ?: classDefsMap.values.find { it.name.endsWith(".$currentClass") || it.name == currentClass }
+            val propType = cDef?.properties?.get(seg) ?: "StringNode"
+            foundType = propType
+            currentClass = propType
+        }
+        return foundType
     }
 }
