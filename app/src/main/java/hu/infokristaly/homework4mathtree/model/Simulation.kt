@@ -54,8 +54,14 @@ data class ObjectInstance(
             (map["properties"] as? Map<String, Any?>)?.forEach { (k, v) ->
                 if (v is Map<*, *>) {
                     val subObjMap = v as Map<String, Any?>
-                    if (subObjMap.containsKey("className") && subObjMap.containsKey("properties")) {
+                    val typeStr = subObjMap["type"]?.toString()
+                    val idStr = subObjMap["id"]?.toString()
+                    if (typeStr == "ObjectRefNode" && !idStr.isNullOrEmpty()) {
+                        props[k] = Value.ObjectRefNode(idStr)
+                    } else if (subObjMap.containsKey("className") && subObjMap.containsKey("properties")) {
                         props[k] = fromMap(subObjMap)
+                    } else if (!idStr.isNullOrEmpty() && subObjMap.size == 1) {
+                        props[k] = Value.ObjectRefNode(idStr)
                     } else {
                         props[k] = v
                     }
@@ -66,7 +72,19 @@ data class ObjectInstance(
             val itemsList = mutableListOf<Value>()
             (map["items"] as? List<*>)?.forEach { itemAny ->
                 if (itemAny != null) {
-                    itemsList.add(parseVariableValue(itemAny.toString()))
+                    when (itemAny) {
+                        is Map<*, *> -> {
+                            val idStr = itemAny["id"]?.toString()
+                            if (!idStr.isNullOrEmpty()) {
+                                itemsList.add(Value.ObjectRefNode(idStr))
+                            } else {
+                                itemsList.add(parseVariableValue(itemAny.toString()))
+                            }
+                        }
+                        else -> {
+                            itemsList.add(parseVariableValue(itemAny.toString()))
+                        }
+                    }
                 }
             }
             return ObjectInstance(name = name, className = className, properties = props.toMap(), items = itemsList.toList(), id = id, refCount = refCount)
@@ -801,11 +819,6 @@ data class Workspace(
                 varsMap[k] = v?.toString() ?: ""
             }
 
-            val varTypesMap = mutableMapOf<String, String>()
-            (map["variableTypes"] as? Map<String, Any?>)?.forEach { (k, v) ->
-                varTypesMap[k] = v?.toString() ?: "StringNode"
-            }
-
             val funcsList = mutableListOf<UserFunctionData>()
             (map["functions"] as? List<Map<String, Any?>>)?.forEach { fMap ->
                 val fName = fMap["name"] as? String ?: ""
@@ -834,6 +847,13 @@ data class Workspace(
             (map["objects"] as? List<Map<String, Any?>>)?.forEach { objMap ->
                 val obj = ObjectInstance.fromMap(objMap)
                 objectsMap[obj.name] = obj
+            }
+
+            val varTypesMap = mutableMapOf<String, String>()
+            (map["variableTypes"] as? Map<String, Any?>)?.forEach { (k, v) ->
+                if (!objectsMap.containsKey(k)) {
+                    varTypesMap[k] = v?.toString() ?: "StringNode"
+                }
             }
 
             val objectRefsMap = mutableMapOf<String, ObjectInstance>()
@@ -873,7 +893,27 @@ data class Workspace(
 
             val cleanedObjectRefs = objectRefsMap.filterKeys { it !in embeddedIds }
 
-            return Workspace(name, varsMap.toMap(), varTypesMap.toMap(), funcsList.toList(), rulesList.toList(), timersList.toList(), classDefsMap.toMap(), objectsMap.toMap(), cleanedObjectRefs.toMap())
+            fun resolveItemsObjectRefs(obj: ObjectInstance): ObjectInstance {
+                if (obj.items.isEmpty()) return obj
+                val newItems = obj.items.map { item ->
+                    val str = if (item is Value.ObjectRefNode) item.id else item.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
+                    val refObj = cleanedObjectRefs[str]
+                        ?: cleanedObjectRefs.values.find { it.id == str || it.name.equals(str, ignoreCase = true) }
+                        ?: objectsMap[str]
+                        ?: objectsMap.values.find { it.id == str || it.name.equals(str, ignoreCase = true) }
+                    if (refObj != null) {
+                        Value.ObjectRefNode(refObj.id)
+                    } else {
+                        item
+                    }
+                }
+                return obj.copy(items = newItems)
+            }
+
+            val finalObjectsMap = objectsMap.mapValues { (_, obj) -> resolveItemsObjectRefs(obj) }
+            val finalObjectRefsMap = cleanedObjectRefs.mapValues { (_, obj) -> resolveItemsObjectRefs(obj) }
+
+            return Workspace(name, varsMap.toMap(), varTypesMap.toMap(), funcsList.toList(), rulesList.toList(), timersList.toList(), classDefsMap.toMap(), finalObjectsMap.toMap(), finalObjectRefsMap.toMap())
         }
     }
 }

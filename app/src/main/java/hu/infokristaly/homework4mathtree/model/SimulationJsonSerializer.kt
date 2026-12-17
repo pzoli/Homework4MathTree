@@ -39,7 +39,10 @@ object SimulationJsonSerializer {
                 val valStr = when (v) {
                     is ObjectInstance -> objectInstanceToJson(v, depth + 2).trimStart()
                     is ExpressionNode -> "\"${escapeJson(v.getValue().toDisplayString())}\""
-                    is Value -> "\"${escapeJson(v.toDisplayString())}\""
+                    is Value -> when (v) {
+                        is Value.ObjectRefNode -> "{ \"type\": \"ObjectRefNode\", \"id\": \"${escapeJson(v.id)}\" }"
+                        else -> "\"${escapeJson(v.toDisplayString())}\""
+                    }
                     else -> "\"${escapeJson(v.toString())}\""
                 }
                 "$i2\"${escapeJson(k)}\": $valStr"
@@ -48,11 +51,11 @@ object SimulationJsonSerializer {
 
         val itemsStr = if (obj.items.isEmpty()) "[]" else {
             "[\n" + obj.items.joinToString(",\n") { item ->
-                val str = when (item) {
-                    is Value.ObjectRefNode -> item.id
-                    else -> item.toDisplayString()
+                val itemJson = when (item) {
+                    is Value.ObjectRefNode -> "{ \"type\": \"ObjectRefNode\", \"id\": \"${escapeJson(item.id)}\" }"
+                    else -> "\"${escapeJson(item.toDisplayString())}\""
                 }
-                "$i2\"${escapeJson(str)}\""
+                "$i2$itemJson"
             } + "\n$i1]"
         }
 
@@ -130,7 +133,9 @@ object SimulationJsonSerializer {
             } + "\n$i1}"
         }
 
-        val varTypesEntries = workspace.variableTypes.toMap().entries
+        val varTypesEntries = workspace.variableTypes.toMap().entries.filter { (k, _) ->
+            !workspace.objects.containsKey(k) && !workspace.objectRefs.containsKey(k)
+        }
         val varTypesStr = if (varTypesEntries.isEmpty()) "{}" else {
             "{\n" + varTypesEntries.joinToString(",\n") { (k, v) ->
                 "$i2\"${escapeJson(k)}\": \"${escapeJson(v)}\""

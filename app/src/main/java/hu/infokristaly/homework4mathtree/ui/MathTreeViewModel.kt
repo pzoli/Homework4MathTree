@@ -1374,13 +1374,29 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                 }
             }
         }
+        val updatedTypes = currentWs.variableTypes.toMutableMap()
+        val typeKeysToRemove = updatedTypes.keys.filter { varName ->
+            !updatedVars.containsKey(varName) && (
+                keysToRemove.contains(varName) ||
+                allObjectNames.contains(varName) ||
+                currentWs.objects.containsKey(varName) ||
+                currentWs.classDefs.containsKey(varName) ||
+                simulation.workspaces.values.any { ws -> ws.objects.containsKey(varName) || ws.classDefs.containsKey(varName) }
+            )
+        }
+
         if (keysToRemove.isNotEmpty()) {
             keysToRemove.forEach { updatedVars.remove(it) }
             changed = true
         }
 
+        if (typeKeysToRemove.isNotEmpty()) {
+            typeKeysToRemove.forEach { updatedTypes.remove(it) }
+            changed = true
+        }
+
         if (changed) {
-            val newWs = currentWs.copy(variables = updatedVars.toMap())
+            val newWs = currentWs.copy(variables = updatedVars.toMap(), variableTypes = updatedTypes.toMap())
             val updatedWorkspaces = simulation.workspaces + (newWs.name to newWs)
             simulation = simulation.copy(workspaces = updatedWorkspaces)
         }

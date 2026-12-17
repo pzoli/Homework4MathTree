@@ -1360,13 +1360,25 @@ class MathParserTest {
 
         val json = sim.toJsonString()
         assertFalse(json.contains("}   \""))
+        assertTrue(json.contains("\"ObjectRefNode\""))
 
         val importedSim = Simulation.fromJsonString(json)
         val importedWs = importedSim.getActiveWorkspace()
         assertNotNull(importedWs.objects["kosár"])
         val importedKosar = importedWs.objects["kosár"]!!
         assertEquals(1, importedKosar.items.size)
-        assertTrue(importedKosar.items[0] is Value.ObjectRefNode || importedKosar.items[0].toDisplayString() == a1.id)
+        assertTrue(importedKosar.items[0] is Value.ObjectRefNode)
+        assertEquals(a1.id, (importedKosar.items[0] as Value.ObjectRefNode).id)
+    }
+
+    @Test
+    fun testVariableTypesCleanupWhenVariableIsObject() {
+        val listObj = ObjectInstance(name = "kosár", className = "ArrayList")
+        val ws = Workspace("kert", variableTypes = mapOf("kosár" to "ArrayList"), objects = mapOf("kosár" to listObj))
+        val sim = Simulation("kert", mapOf("kert" to ws))
+
+        val json = sim.toJsonString()
+        assertFalse(json.contains("\"kosár\": \"ArrayList\""))
     }
 }
 
