@@ -1306,6 +1306,32 @@ class MathParserTest {
     }
 
     @Test
+    fun testAssigningObjectReferenceCreatesNewObjectInstance() {
+        val classAlma = ClassDef("Alma", mapOf("szín" to "StringNode", "súly" to "NumberNode"))
+        val a1 = ObjectInstance("a1", "Alma", mapOf("szín" to StringNode("piros"), "súly" to NumberNode(150.0)))
+        val ws = Workspace("kert", classDefs = mapOf("Alma" to classAlma), objects = mapOf("a1" to a1))
+        val sim = Simulation("kert", mapOf("kert" to ws))
+
+        val sourceObj = ObjectPropertyResolver.findObject("a1", ws, sim)
+        assertNotNull(sourceObj)
+
+        val targetName = "szüretelt"
+        val existingTarget = ws.objects[targetName]
+        assertNull(existingTarget)
+
+        val newTargetObj = ObjectInstance(
+            name = targetName,
+            className = sourceObj!!.className,
+            properties = sourceObj.properties,
+            items = sourceObj.items
+        )
+
+        assertEquals("szüretelt", newTargetObj.name)
+        assertEquals("Alma", newTargetObj.className)
+        assertEquals("piros", (newTargetObj.properties["szín"] as? StringNode)?.stringValue)
+    }
+
+    @Test
     fun testObjectHasUniqueIdAndLookupById() {
         val classAlma = ClassDef("Alma", mapOf("szín" to "StringNode"))
         val a1 = ObjectInstance(name = "a1", className = "Alma", properties = mapOf("szín" to StringNode("zöld")))

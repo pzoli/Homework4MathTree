@@ -818,21 +818,35 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                         } else {
                                             val oldValue = updatedVars[action.targetVariable]
                                             val valueChanged = oldValue != newDisplayStr
-                                            updatedVars[action.targetVariable] = newDisplayStr
 
                                             withContext(Dispatchers.Main) {
                                                 val freshWs = simulation.workspaces[currentRuleWsName] ?: activeWorkspace
-                                                val targetObj = freshWs.objects[action.targetVariable]
-                                                if (targetObj != null) {
-                                                    val sourceObjName = newDisplayStr.trim().removeSurrounding("\"").removeSurrounding("'")
-                                                    val sourceObj = freshWs.objects[sourceObjName]
-                                                    if (sourceObj != null) {
-                                                        val updatedTargetObj = targetObj.copy(properties = sourceObj.properties, items = sourceObj.items)
-                                                        val updatedObjects = freshWs.objects + (action.targetVariable to updatedTargetObj)
-                                                        val updatedWs = freshWs.copy(objects = updatedObjects)
-                                                        val updatedWorkspaces = simulation.workspaces + (currentRuleWsName to updatedWs)
-                                                        simulation = simulation.copy(workspaces = updatedWorkspaces)
+                                                val sourceObjName = newDisplayStr.trim().removeSurrounding("\"").removeSurrounding("'")
+                                                val sourceObj = ObjectPropertyResolver.findObject(sourceObjName, freshWs, simulation)
+
+                                                if (sourceObj != null) {
+                                                    val targetObj = freshWs.objects[action.targetVariable]
+                                                    val updatedTargetObj = if (targetObj != null) {
+                                                        targetObj.copy(
+                                                            className = sourceObj.className,
+                                                            properties = sourceObj.properties,
+                                                            items = sourceObj.items
+                                                        )
+                                                    } else {
+                                                        ObjectInstance(
+                                                            name = action.targetVariable,
+                                                            className = sourceObj.className,
+                                                            properties = sourceObj.properties,
+                                                            items = sourceObj.items
+                                                        )
                                                     }
+                                                    val updatedObjects = freshWs.objects + (action.targetVariable to updatedTargetObj)
+                                                    val updatedWs = freshWs.copy(objects = updatedObjects)
+                                                    val updatedWorkspaces = simulation.workspaces + (currentRuleWsName to updatedWs)
+                                                    simulation = simulation.copy(workspaces = updatedWorkspaces)
+                                                    updatedVars.remove(action.targetVariable)
+                                                } else {
+                                                    updatedVars[action.targetVariable] = newDisplayStr
                                                 }
                                             }
 
