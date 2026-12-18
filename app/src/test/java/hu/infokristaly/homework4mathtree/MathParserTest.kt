@@ -1326,9 +1326,15 @@ class MathParserTest {
             items = sourceObj.items
         )
 
-        assertEquals("szüretelt", newTargetObj.name)
-        assertEquals("Alma", newTargetObj.className)
-        assertEquals("piros", (newTargetObj.properties["szín"] as? StringNode)?.stringValue)
+        val updatedObjects = ws.objects + (targetName to newTargetObj)
+        val updatedRefs = ws.objectRefs + (newTargetObj.id to newTargetObj)
+        val updatedWs = ws.copy(objects = updatedObjects, objectRefs = updatedRefs)
+
+        assertEquals("szüretelt", updatedWs.objects["szüretelt"]?.name)
+        assertEquals("Alma", updatedWs.objects["szüretelt"]?.className)
+        assertEquals("piros", (updatedWs.objects["szüretelt"]?.properties?.get("szín") as? StringNode)?.stringValue)
+        assertNotNull(updatedWs.objectRefs[newTargetObj.id])
+        assertEquals("szüretelt", updatedWs.objectRefs[newTargetObj.id]?.name)
     }
 
     @Test
@@ -1374,6 +1380,42 @@ class MathParserTest {
         assertTrue(rule.actions[0] is RuleAction.DeleteObject)
         val deleteAction = rule.actions[0] as RuleAction.DeleteObject
         assertEquals("a1", deleteAction.target)
+    }
+
+    @Test
+    fun testDeleteObjectPreservesReferenceInArrayList() {
+        val classAlma = ClassDef("Alma", mapOf("szín" to "StringNode"))
+        val a1 = ObjectInstance(name = "a1", className = "Alma", properties = mapOf("szín" to StringNode("zöld")))
+        val kosarObj = ObjectInstance(name = "kosár", className = "ArrayList", items = listOf(Value.ObjectRefNode(a1.id)))
+        val ws = Workspace("kert", classDefs = mapOf("Alma" to classAlma), objects = mapOf("a1" to a1, "kosár" to kosarObj), objectRefs = mapOf(a1.id to a1, kosarObj.id to kosarObj))
+
+        val targetId = a1.id
+        val targetName = a1.name
+
+        val updatedObjects = ws.objects.filter { (key, obj) ->
+            key != targetId && key != targetName && obj.id != targetId && !obj.name.equals(targetName, ignoreCase = true)
+        }
+
+        val cleanedWs = ObjectPropertyResolver.updateRefCountsAndCleanup(ws.copy(objects = updatedObjects))
+
+        assertNull(cleanedWs.objects["a1"])
+        assertNotNull(cleanedWs.objects["kosár"])
+        val kosarAfterDelete = cleanedWs.objects["kosár"]!!
+        assertEquals(1, kosarAfterDelete.items.size)
+        assertEquals(a1.id, (kosarAfterDelete.items[0] as Value.ObjectRefNode).id)
+
+        // a1 remains in objectRefs because refCount > 0
+        assertNotNull(cleanedWs.objectRefs[a1.id])
+        assertEquals(1, cleanedWs.objectRefs[a1.id]?.refCount)
+
+        // When a1 is removed from kosár as well, cleanup deletes it from objectRefs because refCount == 0
+        val kosarEmpty = kosarAfterDelete.copy(items = emptyList())
+        val wsWithEmptyKosar = cleanedWs.copy(
+            objects = cleanedWs.objects + ("kosár" to kosarEmpty),
+            objectRefs = cleanedWs.objectRefs + (kosarEmpty.id to kosarEmpty)
+        )
+        val finalCleanedWs = ObjectPropertyResolver.updateRefCountsAndCleanup(wsWithEmptyKosar)
+        assertNull(finalCleanedWs.objectRefs[a1.id])
     }
 
     @Test

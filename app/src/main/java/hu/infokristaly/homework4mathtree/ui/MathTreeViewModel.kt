@@ -471,19 +471,9 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
 
         val updatedObjects = currentWs.objects.filter { (key, obj) ->
             key != targetId && key != targetName && obj.id != targetId && !obj.name.equals(targetName, ignoreCase = true)
-        }.mapValues { (_, obj) ->
-            if (obj.className.equals("ArrayList", ignoreCase = true) || obj.className.equals("List", ignoreCase = true)) {
-                val filteredItems = obj.items.filter { item ->
-                    val str = item.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
-                    str != targetId && !str.equals(targetName, ignoreCase = true)
-                }
-                obj.copy(items = filteredItems)
-            } else {
-                obj
-            }
         }
 
-        val updatedWs = currentWs.copy(objects = updatedObjects)
+        val updatedWs = ObjectPropertyResolver.updateRefCountsAndCleanup(currentWs.copy(objects = updatedObjects))
         updateCurrentWorkspace(updatedWs)
     }
 
@@ -664,6 +654,39 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private fun updateListObjectInSimulation(
+        listName: String,
+        existingObj: ObjectInstance,
+        updatedObj: ObjectInstance,
+        currentWs: Workspace,
+        currentRuleWsName: String
+    ): Simulation {
+        return if (listName.contains(".")) {
+            val updatedSim = ObjectPropertyResolver.updateObjectPropertyObject(listName, updatedObj, currentWs, simulation)
+            val wsName = if (simulation.workspaces.containsKey(listName.split(".")[0])) listName.split(".")[0] else currentRuleWsName
+            val ws = updatedSim.workspaces[wsName]
+            if (ws != null) {
+                val cleanedWs = ObjectPropertyResolver.updateRefCountsAndCleanup(ws)
+                updatedSim.copy(workspaces = updatedSim.workspaces + (wsName to cleanedWs))
+            } else {
+                updatedSim
+            }
+        } else {
+            val keyInObjects = if (currentWs.objects.containsKey(listName)) {
+                listName
+            } else if (currentWs.objects.containsKey(existingObj.name)) {
+                existingObj.name
+            } else {
+                existingObj.id
+            }
+            val updatedObjects = currentWs.objects + (keyInObjects to updatedObj) + (existingObj.name to updatedObj)
+            val updatedRefs = currentWs.objectRefs + (updatedObj.id to updatedObj)
+            val rawWs = currentWs.copy(objects = updatedObjects, objectRefs = updatedRefs)
+            val cleanedWs = ObjectPropertyResolver.updateRefCountsAndCleanup(rawWs)
+            simulation.copy(workspaces = simulation.workspaces + (currentRuleWsName to cleanedWs))
+        }
+    }
+
     private fun isPathReferenced(refVar: String, changedPath: String): Boolean {
         val refLower = refVar.trim().lowercase()
         val changedLower = changedPath.trim().lowercase()
@@ -841,7 +864,8 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                                         )
                                                     }
                                                     val updatedObjects = freshWs.objects + (action.targetVariable to updatedTargetObj)
-                                                    val updatedWs = freshWs.copy(objects = updatedObjects)
+                                                    val updatedRefs = freshWs.objectRefs + (updatedTargetObj.id to updatedTargetObj)
+                                                    val updatedWs = freshWs.copy(objects = updatedObjects, objectRefs = updatedRefs)
                                                     val updatedWorkspaces = simulation.workspaces + (currentRuleWsName to updatedWs)
                                                     simulation = simulation.copy(workspaces = updatedWorkspaces)
                                                     updatedVars.remove(action.targetVariable)
@@ -925,7 +949,8 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                                     simulation = updatedSim
                                                 } else {
                                                     val updatedObjects = freshWs.objects + (target to newObj)
-                                                    val updatedWs = freshWs.copy(objects = updatedObjects)
+                                                    val updatedRefs = freshWs.objectRefs + (newObj.id to newObj)
+                                                    val updatedWs = freshWs.copy(objects = updatedObjects, objectRefs = updatedRefs)
                                                     val updatedWorkspaces = simulation.workspaces + (currentRuleWsName to updatedWs)
                                                     simulation = simulation.copy(workspaces = updatedWorkspaces)
                                                 }
@@ -944,19 +969,9 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
 
                                                 val updatedObjects = freshWs.objects.filter { (key, obj) ->
                                                     key != targetId && key != targetName && obj.id != targetId && !obj.name.equals(targetName, ignoreCase = true)
-                                                }.mapValues { (_, obj) ->
-                                                    if (obj.className.equals("ArrayList", ignoreCase = true) || obj.className.equals("List", ignoreCase = true)) {
-                                                        val filteredItems = obj.items.filter { item ->
-                                                            val str = item.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
-                                                            str != targetId && !str.equals(targetName, ignoreCase = true)
-                                                        }
-                                                        obj.copy(items = filteredItems)
-                                                    } else {
-                                                        obj
-                                                    }
                                                 }
 
-                                                val updatedWs = freshWs.copy(objects = updatedObjects)
+                                                val updatedWs = ObjectPropertyResolver.updateRefCountsAndCleanup(freshWs.copy(objects = updatedObjects))
                                                 val updatedWorkspaces = simulation.workspaces + (currentRuleWsName to updatedWs)
                                                 simulation = simulation.copy(workspaces = updatedWorkspaces)
                                             } else if (action.target.contains(".")) {
@@ -981,13 +996,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                             val existingObj = findObjectInstanceByPath(action.listName, freshWs, simulation) ?: return@withContext
                                             val resolvedVal = ObjectPropertyResolver.resolveListElementValue(evaluatedVal, freshWs, simulation)
                                             val updatedObj = existingObj.copy(items = existingObj.items + resolvedVal)
-                                            val updatedSim = if (freshWs.objects.containsKey(action.listName)) {
-                                                val updatedObjects = freshWs.objects + (action.listName to updatedObj)
-                                                val updatedWs = freshWs.copy(objects = updatedObjects)
-                                                simulation.copy(workspaces = simulation.workspaces + (currentRuleWsName to updatedWs))
-                                            } else {
-                                                ObjectPropertyResolver.updateObjectPropertyObject(action.listName, updatedObj, freshWs, simulation)
-                                            }
+                                            val updatedSim = updateListObjectInSimulation(action.listName, existingObj, updatedObj, freshWs, currentRuleWsName)
                                             simulation = updatedSim
 
                                             if (currentRule.mayCauseChaining) {
@@ -1032,13 +1041,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                             val clampedIdx = idx.coerceIn(0, mutable.size)
                                             mutable.add(clampedIdx, resolvedVal)
                                             val updatedObj = existingObj.copy(items = mutable)
-                                            val updatedSim = if (freshWs.objects.containsKey(action.listName)) {
-                                                val updatedObjects = freshWs.objects + (action.listName to updatedObj)
-                                                val updatedWs = freshWs.copy(objects = updatedObjects)
-                                                simulation.copy(workspaces = simulation.workspaces + (currentRuleWsName to updatedWs))
-                                            } else {
-                                                ObjectPropertyResolver.updateObjectPropertyObject(action.listName, updatedObj, freshWs, simulation)
-                                            }
+                                            val updatedSim = updateListObjectInSimulation(action.listName, existingObj, updatedObj, freshWs, currentRuleWsName)
                                             simulation = updatedSim
 
                                             if (currentRule.mayCauseChaining) {
@@ -1086,13 +1089,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                                 if (removeIdx != -1) {
                                                     mutable.removeAt(removeIdx)
                                                     val updatedObj = existingObj.copy(items = mutable)
-                                                    val updatedSim = if (freshWs.objects.containsKey(action.listName)) {
-                                                        val updatedObjects = freshWs.objects + (action.listName to updatedObj)
-                                                        val updatedWs = freshWs.copy(objects = updatedObjects)
-                                                        simulation.copy(workspaces = simulation.workspaces + (currentRuleWsName to updatedWs))
-                                                    } else {
-                                                        ObjectPropertyResolver.updateObjectPropertyObject(action.listName, updatedObj, freshWs, simulation)
-                                                    }
+                                                    val updatedSim = updateListObjectInSimulation(action.listName, existingObj, updatedObj, freshWs, currentRuleWsName)
                                                     simulation = updatedSim
 
                                                     if (currentRule.mayCauseChaining) {
@@ -1129,13 +1126,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                                 val mutable = existingObj.items.toMutableList()
                                                 mutable.removeAt(idx)
                                                 val updatedObj = existingObj.copy(items = mutable)
-                                                val updatedSim = if (freshWs.objects.containsKey(action.listName)) {
-                                                    val updatedObjects = freshWs.objects + (action.listName to updatedObj)
-                                                    val updatedWs = freshWs.copy(objects = updatedObjects)
-                                                    simulation.copy(workspaces = simulation.workspaces + (currentRuleWsName to updatedWs))
-                                                } else {
-                                                    ObjectPropertyResolver.updateObjectPropertyObject(action.listName, updatedObj, freshWs, simulation)
-                                                }
+                                                val updatedSim = updateListObjectInSimulation(action.listName, existingObj, updatedObj, freshWs, currentRuleWsName)
                                                 simulation = updatedSim
 
                                                 if (currentRule.mayCauseChaining) {
@@ -1186,13 +1177,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                                     mutable.add(resolvedVal)
                                                 }
                                                 val updatedObj = existingObj.copy(items = mutable)
-                                                val updatedSim = if (freshWs.objects.containsKey(action.listName)) {
-                                                    val updatedObjects = freshWs.objects + (action.listName to updatedObj)
-                                                    val updatedWs = freshWs.copy(objects = updatedObjects)
-                                                    simulation.copy(workspaces = simulation.workspaces + (currentRuleWsName to updatedWs))
-                                                } else {
-                                                    ObjectPropertyResolver.updateObjectPropertyObject(action.listName, updatedObj, freshWs, simulation)
-                                                }
+                                                val updatedSim = updateListObjectInSimulation(action.listName, existingObj, updatedObj, freshWs, currentRuleWsName)
                                                 simulation = updatedSim
                                             } else {
                                                 if (idx in 0 until mutable.size) {
@@ -1233,13 +1218,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                             val existingObj = findObjectInstanceByPath(action.listName, freshWs, simulation)
                                             if (existingObj != null) {
                                                 val updatedObj = existingObj.copy(items = emptyList())
-                                                val updatedSim = if (freshWs.objects.containsKey(action.listName)) {
-                                                    val updatedObjects = freshWs.objects + (action.listName to updatedObj)
-                                                    val updatedWs = freshWs.copy(objects = updatedObjects)
-                                                    simulation.copy(workspaces = simulation.workspaces + (currentRuleWsName to updatedWs))
-                                                } else {
-                                                    ObjectPropertyResolver.updateObjectPropertyObject(action.listName, updatedObj, freshWs, simulation)
-                                                }
+                                                val updatedSim = updateListObjectInSimulation(action.listName, existingObj, updatedObj, freshWs, currentRuleWsName)
                                                 simulation = updatedSim
 
                                                 if (currentRule.mayCauseChaining) {
