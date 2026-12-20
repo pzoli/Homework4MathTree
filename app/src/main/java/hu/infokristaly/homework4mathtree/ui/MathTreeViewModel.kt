@@ -1194,10 +1194,10 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                             } else {
                                                 if (idx in 0 until mutable.size) {
                                                     val itemVal = mutable[idx]
-                                                    val itemObjName = itemVal.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
-                                                    val targetObj = freshWs.objects[itemObjName]
+                                                    val itemObjRef = if (itemVal is Value.ObjectRefNode) itemVal.id else itemVal.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
+                                                    val targetObj = ObjectPropertyResolver.findObject(itemObjRef, freshWs, simulation)
                                                     if (targetObj != null) {
-                                                        val fullPath = "$itemObjName.${action.propertyPath}"
+                                                        val fullPath = "${targetObj.id}.${action.propertyPath}"
                                                         val valStr = evaluatedVal.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
                                                         val updatedSim = updateObjectPropertyPath(
                                                             path = fullPath,

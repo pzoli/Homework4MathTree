@@ -289,6 +289,11 @@ fun MathTreeApp(
                     viewModel.removeObject(editingName)
                 }
                 viewModel.addOrUpdateObject(objectInstance)
+                updatedSubObjects.forEach { subObj ->
+                    if (subObj.className != "ObjectRefNode") {
+                        viewModel.addOrUpdateObject(subObj)
+                    }
+                }
             }
         }
     }
@@ -341,7 +346,7 @@ fun MathTreeApp(
                 }
             }
             updatedObjectsList?.filterIsInstance<ObjectInstance>()?.forEach { obj ->
-                if (obj.name != listObject?.name && !obj.name.contains(".")) {
+                if (obj.className != "ObjectRefNode" && obj.name != listObject?.name && !obj.name.contains(".")) {
                     viewModel.addOrUpdateObject(obj)
                 }
             }

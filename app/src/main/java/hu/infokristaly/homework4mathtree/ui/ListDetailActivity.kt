@@ -402,7 +402,7 @@ fun ListDetailScreen(
                                 )
 
                                 RecursiveObjectPropertiesEditor(
-                                    parentPath = referencedObj.name,
+                                    parentPath = referencedObj.id,
                                     properties = referencedObj.properties,
                                     className = referencedObj.className,
                                     classDefsList = classDefsMap,
