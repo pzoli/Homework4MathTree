@@ -137,17 +137,27 @@ object ObjectPropertyResolver {
         val trimmed = ref.trim().removeSurrounding("\"").removeSurrounding("'")
         if (trimmed.isEmpty()) return null
 
-        ws.objects[trimmed]?.let { return it }
         ws.objectRefs[trimmed]?.let { return it }
-        ws.objects.values.find { it.id == trimmed || it.name.equals(trimmed, ignoreCase = true) }?.let { return it }
-        ws.objectRefs.values.find { it.id == trimmed || it.name.equals(trimmed, ignoreCase = true) }?.let { return it }
+
+        val objInObjects = ws.objects[trimmed]
+            ?: ws.objects.values.find { it.id == trimmed || it.name.equals(trimmed, ignoreCase = true) }
+        if (objInObjects != null) {
+            ws.objectRefs[objInObjects.id]?.let { return it }
+            return objInObjects
+        }
+
+        ws.objectRefs.values.find { it.name.equals(trimmed, ignoreCase = true) }?.let { return it }
 
         if (simulation != null) {
             for (targetWs in simulation.workspaces.values) {
-                targetWs.objects[trimmed]?.let { return it }
                 targetWs.objectRefs[trimmed]?.let { return it }
-                targetWs.objects.values.find { it.id == trimmed || it.name.equals(trimmed, ignoreCase = true) }?.let { return it }
-                targetWs.objectRefs.values.find { it.id == trimmed || it.name.equals(trimmed, ignoreCase = true) }?.let { return it }
+                val targetObjInObjects = targetWs.objects[trimmed]
+                    ?: targetWs.objects.values.find { it.id == trimmed || it.name.equals(trimmed, ignoreCase = true) }
+                if (targetObjInObjects != null) {
+                    targetWs.objectRefs[targetObjInObjects.id]?.let { return it }
+                    return targetObjInObjects
+                }
+                targetWs.objectRefs.values.find { it.name.equals(trimmed, ignoreCase = true) }?.let { return it }
             }
         }
 
@@ -239,11 +249,12 @@ object ObjectPropertyResolver {
         if (partIdx >= parts.size) return simulation
 
         val rootObjName = parts[partIdx]
-        val rootObj = ws.objects[rootObjName] ?: return simulation
+        val rootObj = findObject(rootObjName, ws, simulation) ?: return simulation
 
         val updatedRootObj = updateNestedObjectProperty(rootObj, parts.subList(partIdx + 1, parts.size), newValueStr, ws, simulation)
 
-        val updatedObjects = ws.objects + (rootObjName to updatedRootObj)
+        val refNodeObj = ObjectInstance(name = rootObjName, className = "ObjectRefNode", id = updatedRootObj.id)
+        val updatedObjects = ws.objects + (rootObjName to refNodeObj)
         val updatedRefs = ws.objectRefs + (updatedRootObj.id to updatedRootObj)
         val updatedWs = ws.copy(objects = updatedObjects, objectRefs = updatedRefs)
         val updatedWorkspaces = simulation.workspaces + (wsName to updatedWs)
@@ -266,7 +277,14 @@ object ObjectPropertyResolver {
             val classDef = findClassDef(obj.className, ws, simulation)
             val propType = classDef?.properties?.get(propName) ?: "StringNode"
             val isClassType = findClassDef(propType, ws, simulation) != null || propType.equals("ArrayList", ignoreCase = true)
-            val typedVal = if (isClassType && newValueStr.isEmpty()) {
+
+            val sourceObj = findObject(newValueStr, ws, simulation)
+            val typedVal = if (sourceObj != null) {
+                sourceObj.copy(
+                    id = sourceObj.id,
+                    name = "${obj.name}_$propName"
+                )
+            } else if (isClassType && newValueStr.isEmpty()) {
                 StringNode("")
             } else {
                 createTypedPropertyValue(propType, newValueStr)
@@ -323,11 +341,12 @@ object ObjectPropertyResolver {
         if (partIdx >= parts.size) return simulation
 
         val rootObjName = parts[partIdx]
-        val rootObj = ws.objects[rootObjName] ?: return simulation
+        val rootObj = findObject(rootObjName, ws, simulation) ?: return simulation
 
         val updatedRootObj = updateNestedObjectObject(rootObj, parts.subList(partIdx + 1, parts.size), newSubObj, ws, simulation)
 
-        val updatedObjects = ws.objects + (rootObjName to updatedRootObj)
+        val refNodeObj = ObjectInstance(name = rootObjName, className = "ObjectRefNode", id = updatedRootObj.id)
+        val updatedObjects = ws.objects + (rootObjName to refNodeObj)
         val updatedRefs = ws.objectRefs + (updatedRootObj.id to updatedRootObj)
         val updatedWs = ws.copy(objects = updatedObjects, objectRefs = updatedRefs)
         val updatedWorkspaces = simulation.workspaces + (wsName to updatedWs)
@@ -473,7 +492,11 @@ object ObjectPropertyResolver {
 
             val candidateMap = mutableMapOf<String, ObjectInstance>()
             currentWs.objectRefs.values.filter { it.id !in embeddedSubObjectIds }.forEach { candidateMap[it.id] = it }
-            currentWs.objects.values.filter { it.id !in embeddedSubObjectIds }.forEach { candidateMap[it.id] = it }
+            currentWs.objects.values.filter { it.id !in embeddedSubObjectIds }.forEach { obj ->
+                if (!candidateMap.containsKey(obj.id)) {
+                    candidateMap[obj.id] = obj
+                }
+            }
 
             if (candidateMap.isEmpty()) break
 
@@ -541,8 +564,8 @@ object ObjectPropertyResolver {
             }
 
             val finalRefs = updatedCandidateMap.filterKeys { it !in toRemoveIds }
-            val finalObjects = currentWs.objects.filterValues { it.id !in toRemoveIds }.mapValues { (_, obj) ->
-                finalRefs[obj.id] ?: obj
+            val finalObjects = currentWs.objects.filterValues { it.id !in toRemoveIds }.mapValues { (name, obj) ->
+                ObjectInstance(name = name, className = "ObjectRefNode", id = obj.id)
             }
 
             currentWs = currentWs.copy(

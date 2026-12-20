@@ -208,7 +208,7 @@ class MathParserTest {
             simulation = sim
         )
 
-        val updatedAuto = updatedSim.workspaces["b2"]?.objects?.get("autó")
+        val updatedAuto = ObjectPropertyResolver.findObject("autó", updatedSim.workspaces["b2"]!!, updatedSim)
         assertNotNull(updatedAuto)
         val szinVal = updatedAuto?.properties?.get("szín")
         assertEquals("kék", (szinVal as? StringNode)?.stringValue)
@@ -228,7 +228,7 @@ class MathParserTest {
         val updatedListObj = ObjectInstance(name = "kosár.almák", className = "ArrayList", items = listOf(Value.Text("pirosAlma")))
         val updatedSim = hu.infokristaly.homework4mathtree.parser.updateObjectPropertyObject("kosár.almák", updatedListObj, ws, sim)
 
-        val updatedKosar = updatedSim.workspaces["Fő_Munkaterület"]?.objects?.get("kosár")
+        val updatedKosar = ObjectPropertyResolver.findObject("kosár", updatedSim.workspaces["Fő_Munkaterület"]!!, updatedSim)
         assertNotNull(updatedKosar)
         val almakProp = updatedKosar?.properties?.get("almák") as? ObjectInstance
         assertNotNull(almakProp)
@@ -1219,7 +1219,7 @@ class MathParserTest {
         val updatedListObj = listObj!!.copy(items = listObj.items.drop(1))
         val updatedSim = hu.infokristaly.homework4mathtree.model.ObjectPropertyResolver.updateObjectPropertyObject("almafa1.almák", updatedListObj, ws, sim)
 
-        val updatedAlmafa1 = updatedSim.getActiveWorkspace().objects["almafa1"]
+        val updatedAlmafa1 = ObjectPropertyResolver.findObject("almafa1", updatedSim.getActiveWorkspace(), updatedSim)
         assertNotNull(updatedAlmafa1)
         val updatedAlmakProp = updatedAlmafa1?.properties?.get("almák") as? ObjectInstance
         assertNotNull(updatedAlmakProp)
@@ -1320,8 +1320,9 @@ class MathParserTest {
         assertNull(existingTarget)
 
         val newTargetObj = ObjectInstance(
+            id = sourceObj!!.id,
             name = targetName,
-            className = sourceObj!!.className,
+            className = sourceObj.className,
             properties = sourceObj.properties,
             items = sourceObj.items
         )
@@ -1332,8 +1333,9 @@ class MathParserTest {
 
         assertEquals("szüretelt", updatedWs.objects["szüretelt"]?.name)
         assertEquals("Alma", updatedWs.objects["szüretelt"]?.className)
+        assertEquals(sourceObj.id, updatedWs.objects["szüretelt"]?.id)
         assertEquals("piros", (updatedWs.objects["szüretelt"]?.properties?.get("szín") as? StringNode)?.stringValue)
-        assertNotNull(updatedWs.objectRefs[newTargetObj.id])
+        assertNotNull(updatedWs.objectRefs[sourceObj.id])
         assertEquals("szüretelt", updatedWs.objectRefs[newTargetObj.id]?.name)
     }
 
@@ -1400,9 +1402,10 @@ class MathParserTest {
 
         assertNull(cleanedWs.objects["a1"])
         assertNotNull(cleanedWs.objects["kosár"])
-        val kosarAfterDelete = cleanedWs.objects["kosár"]!!
-        assertEquals(1, kosarAfterDelete.items.size)
-        assertEquals(a1.id, (kosarAfterDelete.items[0] as Value.ObjectRefNode).id)
+        val kosarAfterDelete = ObjectPropertyResolver.findObject("kosár", cleanedWs)
+        assertNotNull(kosarAfterDelete)
+        assertEquals(1, kosarAfterDelete?.items?.size)
+        assertEquals(a1.id, (kosarAfterDelete?.items?.get(0) as Value.ObjectRefNode).id)
 
         // a1 remains in objectRefs because refCount > 0
         assertNotNull(cleanedWs.objectRefs[a1.id])
@@ -1411,7 +1414,7 @@ class MathParserTest {
         // When a1 is removed from kosár as well, cleanup deletes it from objectRefs because refCount == 0
         val kosarEmpty = kosarAfterDelete.copy(items = emptyList())
         val wsWithEmptyKosar = cleanedWs.copy(
-            objects = cleanedWs.objects + ("kosár" to kosarEmpty),
+            objects = cleanedWs.objects + ("kosár" to ObjectInstance(name = "kosár", className = kosarEmpty.className, id = kosarEmpty.id)),
             objectRefs = cleanedWs.objectRefs + (kosarEmpty.id to kosarEmpty)
         )
         val finalCleanedWs = ObjectPropertyResolver.updateRefCountsAndCleanup(wsWithEmptyKosar)
@@ -1433,7 +1436,7 @@ class MathParserTest {
         val importedSim = Simulation.fromJsonString(json)
         val importedWs = importedSim.getActiveWorkspace()
         assertNotNull(importedWs.objects["kosár"])
-        val importedKosar = importedWs.objects["kosár"]!!
+        val importedKosar = ObjectPropertyResolver.findObject("kosár", importedWs)!!
         assertEquals(1, importedKosar.items.size)
         assertTrue(importedKosar.items[0] is Value.ObjectRefNode)
         assertEquals(a1.id, (importedKosar.items[0] as Value.ObjectRefNode).id)

@@ -1,6 +1,7 @@
 package hu.infokristaly.homework4mathtree.ui
 
 import android.net.Uri
+import hu.infokristaly.homework4mathtree.model.ObjectPropertyResolver
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -288,9 +289,6 @@ fun MathTreeApp(
                     viewModel.removeObject(editingName)
                 }
                 viewModel.addOrUpdateObject(objectInstance)
-                updatedSubObjects.forEach { subObj ->
-                    viewModel.addOrUpdateObject(subObj)
-                }
             }
         }
     }
@@ -875,13 +873,14 @@ fun MathTreeApp(
                             TextButton(
                                 onClick = {
                                     val defaultClass = classDefsList.keys.firstOrNull() ?: "Alma"
+                                    val allObjectsAndRefs = (viewModel.objectRefsList.values + objectsList.values).distinctBy { it.id }
                                     ObjectInstanceEditorActivity.launch(
                                         context = context,
                                         launcher = objectInstanceEditorLauncher,
                                         defaultName = "",
                                         defaultClassName = defaultClass,
                                         classDefs = allSimulationClassDefsList,
-                                        objects = objectsList.values.toList()
+                                        objects = allObjectsAndRefs
                                     )
                                 }
                             ) {
@@ -898,6 +897,10 @@ fun MathTreeApp(
                         )
                     } else {
                         objectsList.values.forEach { obj ->
+                            val canonicalObj = viewModel.objectRefsList[obj.id]
+                                ?: ObjectPropertyResolver.findObject(obj.id, activeWorkspace, viewModel.simulation)
+                                ?: obj
+
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(10.dp),
@@ -917,30 +920,31 @@ fun MathTreeApp(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             Text(
-                                                text = "🍏 ${obj.name}",
+                                                text = "🍏 ${canonicalObj.name}",
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 15.sp
                                             )
                                             SuggestionChip(
                                                 onClick = {},
-                                                label = { Text("Típus: ${obj.className}", fontSize = 11.sp) }
+                                                label = { Text("Típus: ${canonicalObj.className}", fontSize = 11.sp) }
                                             )
                                             SuggestionChip(
                                                 onClick = {},
-                                                label = { Text("Hivatkozások: ${obj.refCount}", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                                label = { Text("Hivatkozások: ${canonicalObj.refCount}", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                                             )
                                         }
 
                                         Row {
-                                            if (obj.className.equals("ArrayList", ignoreCase = true) || obj.className.equals("List", ignoreCase = true)) {
+                                            if (canonicalObj.className.equals("ArrayList", ignoreCase = true) || canonicalObj.className.equals("List", ignoreCase = true)) {
                                                 IconButton(
                                                     onClick = {
+                                                        val allObjectsAndRefs = (viewModel.objectRefsList.values + objectsList.values).distinctBy { it.id }
                                                         ListDetailActivity.launch(
                                                             context = context,
                                                             launcher = listDetailLauncher,
-                                                            listObject = obj,
+                                                            listObject = canonicalObj,
                                                             classDefs = allSimulationClassDefsList,
-                                                            objects = objectsList.values.toList()
+                                                            objects = allObjectsAndRefs
                                                         )
                                                     }
                                                 ) {
@@ -949,20 +953,21 @@ fun MathTreeApp(
                                             }
                                             IconButton(
                                                 onClick = {
+                                                    val allObjectsAndRefs = (viewModel.objectRefsList.values + objectsList.values).distinctBy { it.id }
                                                     ObjectInstanceEditorActivity.launch(
                                                         context = context,
                                                         launcher = objectInstanceEditorLauncher,
-                                                        editingObjectName = obj.name,
-                                                        objectInstance = obj,
+                                                        editingObjectName = canonicalObj.name,
+                                                        objectInstance = canonicalObj,
                                                         classDefs = allSimulationClassDefsList,
-                                                        objects = objectsList.values.toList()
+                                                        objects = allObjectsAndRefs
                                                     )
                                                 }
                                             ) {
                                                 Text("✏️", fontSize = 16.sp)
                                             }
                                             IconButton(
-                                                onClick = { viewModel.removeObject(obj.name) }
+                                                onClick = { viewModel.removeObject(canonicalObj.name) }
                                             ) {
                                                 Text("🗑️", fontSize = 16.sp)
                                             }
@@ -974,7 +979,7 @@ fun MathTreeApp(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         OutlinedTextField(
-                                            value = obj.id,
+                                            value = canonicalObj.id,
                                             onValueChange = {},
                                             readOnly = true,
                                             label = { Text("ID (Csak olvasható String)") },
@@ -986,7 +991,7 @@ fun MathTreeApp(
                                             )
                                         )
                                         OutlinedTextField(
-                                            value = obj.refCount.toString(),
+                                            value = canonicalObj.refCount.toString(),
                                             onValueChange = {},
                                             readOnly = true,
                                             label = { Text("refCount (String)") },
@@ -999,14 +1004,14 @@ fun MathTreeApp(
                                         )
                                     }
 
-                                    if (obj.className.equals("ArrayList", ignoreCase = true) || obj.className.equals("List", ignoreCase = true)) {
+                                    if (canonicalObj.className.equals("ArrayList", ignoreCase = true) || canonicalObj.className.equals("List", ignoreCase = true)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = if (obj.items.isEmpty()) "Lista üres []" else "Elemek (${obj.items.size}): [${obj.items.joinToString(", ") { it.toDisplayString() }}]",
+                                                text = if (canonicalObj.items.isEmpty()) "Lista üres []" else "Elemek (${canonicalObj.items.size}): [${canonicalObj.items.joinToString(", ") { it.toDisplayString() }}]",
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 color = MaterialTheme.colorScheme.primary,
@@ -1014,12 +1019,13 @@ fun MathTreeApp(
                                             )
                                             Button(
                                                 onClick = {
+                                                    val allObjectsAndRefs = (viewModel.objectRefsList.values + objectsList.values).distinctBy { it.id }
                                                     ListDetailActivity.launch(
                                                         context = context,
                                                         launcher = listDetailLauncher,
-                                                        listObject = obj,
+                                                        listObject = canonicalObj,
                                                         classDefs = allSimulationClassDefsList,
-                                                        objects = objectsList.values.toList()
+                                                        objects = allObjectsAndRefs
                                                     )
                                                 },
                                                 modifier = Modifier.padding(start = 8.dp)
@@ -1030,12 +1036,17 @@ fun MathTreeApp(
                                     }
 
                                     // REKURZÍV FELÜLETI SZERKESZTŐ AZ OBJEKTUM KÁRTYÁN
+                                    val allObjectsAndRefsMap = (viewModel.objectRefsList.values + objectsList.values)
+                                        .distinctBy { it.id }
+                                        .flatMap { listOf(it.name to it, it.id to it) }
+                                        .toMap()
+
                                     RecursiveObjectPropertiesEditor(
-                                        parentPath = obj.name,
-                                        properties = obj.properties,
-                                        className = obj.className,
+                                        parentPath = canonicalObj.name,
+                                        properties = canonicalObj.properties,
+                                        className = canonicalObj.className,
                                         classDefsList = allSimulationClassDefsMap,
-                                        objectsList = objectsList,
+                                        objectsList = allObjectsAndRefsMap,
                                         depth = 0,
                                         onPropertyCommit = { path, valStr ->
                                             viewModel.updateObjectProperty(path, valStr)

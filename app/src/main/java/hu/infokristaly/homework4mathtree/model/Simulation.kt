@@ -793,8 +793,9 @@ data class Workspace(
         val explicitType = variableTypes[varName]
         if (!explicitType.isNullOrEmpty()) return explicitType
 
-        if (objects.containsKey(varName)) {
-            return objects[varName]?.className ?: "StringNode"
+        val targetObj = ObjectPropertyResolver.findObject(varName, this)
+        if (targetObj != null) {
+            return targetObj.className
         }
 
         val valStr = variables[varName]?.trim() ?: ""
@@ -910,7 +911,9 @@ data class Workspace(
                 return obj.copy(items = newItems)
             }
 
-            val finalObjectsMap = objectsMap.mapValues { (_, obj) -> resolveItemsObjectRefs(obj) }
+            val finalObjectsMap = objectsMap.mapValues { (name, obj) ->
+                ObjectInstance(name = name, className = "ObjectRefNode", id = obj.id)
+            }
             val finalObjectRefsMap = cleanedObjectRefs.mapValues { (_, obj) -> resolveItemsObjectRefs(obj) }
 
             return Workspace(name, varsMap.toMap(), varTypesMap.toMap(), funcsList.toList(), rulesList.toList(), timersList.toList(), classDefsMap.toMap(), finalObjectsMap.toMap(), finalObjectRefsMap.toMap())

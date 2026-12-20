@@ -163,12 +163,22 @@ object SimulationJsonSerializer {
             "[\n" + workspace.classDefs.values.joinToString(",\n") { classDefToJson(it, depth + 2) } + "\n$i1]"
         }
 
-        val objectsStr = if (workspace.objects.isEmpty()) "[]" else {
-            "[\n" + workspace.objects.values.joinToString(",\n") { objectInstanceToJson(it, depth + 2) } + "\n$i1]"
+        val allRefsMap = workspace.objectRefs.toMutableMap()
+        workspace.objects.values.forEach { obj ->
+            if (!allRefsMap.containsKey(obj.id) && (obj.properties.isNotEmpty() || obj.items.isNotEmpty())) {
+                allRefsMap[obj.id] = obj
+            }
         }
 
-        val objectRefsStr = if (workspace.objectRefs.isEmpty()) "[]" else {
-            "[\n" + workspace.objectRefs.values.joinToString(",\n") { objectInstanceToJson(it, depth + 2) } + "\n$i1]"
+        val objectsStr = if (workspace.objects.isEmpty()) "[]" else {
+            "[\n" + workspace.objects.values.joinToString(",\n") { obj ->
+                val refNode = ObjectInstance(name = obj.name, className = "ObjectRefNode", id = obj.id)
+                objectInstanceToJson(refNode, depth + 2)
+            } + "\n$i1]"
+        }
+
+        val objectRefsStr = if (allRefsMap.isEmpty()) "[]" else {
+            "[\n" + allRefsMap.values.joinToString(",\n") { objectInstanceToJson(it, depth + 2) } + "\n$i1]"
         }
 
         return "$i0{\n" +

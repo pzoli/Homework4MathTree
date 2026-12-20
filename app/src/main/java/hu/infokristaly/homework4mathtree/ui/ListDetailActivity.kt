@@ -57,7 +57,13 @@ class ListDetailActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             intent.getSerializableExtra(EXTRA_OBJECTS_LIST) as? ArrayList<*>
         }
-        val objectsMap = objectsList?.filterIsInstance<ObjectInstance>()?.associateBy { it.name } ?: emptyMap()
+        val objectsMap = mutableMapOf<String, ObjectInstance>()
+        objectsList?.filterIsInstance<ObjectInstance>()?.forEach { obj ->
+            if (obj.className != "ObjectRefNode" || !objectsMap.containsKey(obj.id)) {
+                objectsMap[obj.id] = obj
+                objectsMap[obj.name] = obj
+            }
+        }
 
         setContent {
             Homework4MathTreeTheme {
@@ -66,10 +72,27 @@ class ListDetailActivity : ComponentActivity() {
                     classDefsMap = classDefsMap,
                     initialObjectsMap = objectsMap,
                     onSave = { updatedList, updatedObjects ->
-                        val finalObjectsMap = updatedObjects + (updatedList.name to updatedList)
+                        val resolvedItems = updatedList.items.map { item ->
+                            val strVal = if (item is Value.ObjectRefNode) item.id else item.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
+                            val targetObj = updatedObjects.values.find { it.id == strVal || it.name.equals(strVal, ignoreCase = true) } ?: updatedObjects[strVal]
+                            if (targetObj != null) {
+                                Value.ObjectRefNode(targetObj.id)
+                            } else {
+                                item
+                            }
+                        }
+                        val finalUpdatedList = updatedList.copy(items = resolvedItems)
+
+                        val allObjsMap = mutableMapOf<String, ObjectInstance>()
+                        (updatedObjects.values + finalUpdatedList).forEach { obj ->
+                            if (obj.className != "ObjectRefNode" || !allObjsMap.containsKey(obj.id)) {
+                                allObjsMap[obj.id] = obj
+                            }
+                        }
+
                         val resultIntent = Intent().apply {
-                            putExtra(EXTRA_LIST_OBJECT, updatedList)
-                            putExtra(EXTRA_OBJECTS_LIST, ArrayList(finalObjectsMap.values))
+                            putExtra(EXTRA_LIST_OBJECT, finalUpdatedList)
+                            putExtra(EXTRA_OBJECTS_LIST, ArrayList(allObjsMap.values))
                         }
                         setResult(Activity.RESULT_OK, resultIntent)
                         finish()
@@ -333,9 +356,10 @@ fun ListDetailScreen(
                                         )
                                     } else {
                                         Text(
-                                            text = "Érték: ${itemValue.toDisplayString()} (Típus: $itemType)",
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 14.sp
+                                            text = "🔗 ObjectRefNode ID: $rawStr",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                         SuggestionChip(
                                             onClick = {},
@@ -355,37 +379,21 @@ fun ListDetailScreen(
                                 }
                             }
 
-                            if (referencedObj != null) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    OutlinedTextField(
-                                        value = referencedObj.id,
-                                        onValueChange = {},
-                                        readOnly = true,
-                                        label = { Text("ID (Csak olvasható String)") },
-                                        modifier = Modifier.weight(1.6f),
-                                        singleLine = true,
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                                            disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    )
-                                    OutlinedTextField(
-                                        value = referencedObj.refCount.toString(),
-                                        onValueChange = {},
-                                        readOnly = true,
-                                        label = { Text("refCount (String)") },
-                                        modifier = Modifier.weight(1f),
-                                        singleLine = true,
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                                            disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    )
-                                }
+                            // Mindig jelenítse meg az ObjectRefNode ID értékét
+                            OutlinedTextField(
+                                value = if (itemValue is Value.ObjectRefNode) itemValue.id else rawStr,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("ObjectRefNode ID (Csak olvasható String)") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                                    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            )
 
+                            if (referencedObj != null) {
                                 Text(
                                     text = "Objektum tulajdonságai kibontva:",
                                     fontSize = 12.sp,
@@ -404,14 +412,16 @@ fun ListDetailScreen(
                                     onPropertyCommit = { path, valStr ->
                                         val pathSegments = path.split(".")
                                         val rootObjName = pathSegments[0]
-                                        val targetObj = objectsMapState[rootObjName]
+                                        val targetObj = objectsMapState.values.find { (it.name == rootObjName || it.id == rootObjName) && it.className != "ObjectRefNode" }
+                                            ?: objectsMapState.values.find { it.name == rootObjName || it.id == rootObjName }
+                                            ?: objectsMapState[rootObjName]
                                         if (targetObj != null) {
                                             val relativePath = pathSegments.subList(1, pathSegments.size)
                                             val propType = resolvePropertyType(targetObj.className, relativePath, classDefsMap)
                                             val typedVal = createTypedPropertyValue(propType, valStr)
                                             val updatedProps = updateLocalNestedPropertyValue(targetObj.properties, relativePath, typedVal)
                                             val updatedObj = targetObj.copy(properties = updatedProps)
-                                            objectsMapState = objectsMapState + (rootObjName to updatedObj)
+                                            objectsMapState = objectsMapState + (targetObj.name to updatedObj) + (targetObj.id to updatedObj)
                                         }
                                     },
                                     onCreateSubObject = { pPath, pName, targetClass ->
@@ -428,24 +438,28 @@ fun ListDetailScreen(
 
                                         val pathSegments = pPath.split(".")
                                         val rootObjName = pathSegments[0]
-                                        val targetObj = objectsMapState[rootObjName]
+                                        val targetObj = objectsMapState.values.find { (it.name == rootObjName || it.id == rootObjName) && it.className != "ObjectRefNode" }
+                                            ?: objectsMapState.values.find { it.name == rootObjName || it.id == rootObjName }
+                                            ?: objectsMapState[rootObjName]
                                         if (targetObj != null) {
                                             val relativePath = pathSegments.subList(1, pathSegments.size)
                                             val fullRelativeSegments = relativePath + pName
                                             val updatedProps = updateLocalNestedObject(targetObj.properties, fullRelativeSegments, createdSubObj)
                                             val updatedObj = targetObj.copy(properties = updatedProps)
-                                            objectsMapState = objectsMapState + (rootObjName to updatedObj)
+                                            objectsMapState = objectsMapState + (targetObj.name to updatedObj) + (targetObj.id to updatedObj)
                                         }
                                     },
                                     onNullifySubObject = { path ->
                                         val pathSegments = path.split(".")
                                         val rootObjName = pathSegments[0]
-                                        val targetObj = objectsMapState[rootObjName]
+                                        val targetObj = objectsMapState.values.find { (it.name == rootObjName || it.id == rootObjName) && it.className != "ObjectRefNode" }
+                                            ?: objectsMapState.values.find { it.name == rootObjName || it.id == rootObjName }
+                                            ?: objectsMapState[rootObjName]
                                         if (targetObj != null) {
                                             val relativePath = pathSegments.subList(1, pathSegments.size)
                                             val updatedProps = updateLocalNestedPropertyValue(targetObj.properties, relativePath, StringNode(""))
                                             val updatedObj = targetObj.copy(properties = updatedProps)
-                                            objectsMapState = objectsMapState + (rootObjName to updatedObj)
+                                            objectsMapState = objectsMapState + (targetObj.name to updatedObj) + (targetObj.id to updatedObj)
                                         }
                                     },
                                     onOpenListEditor = { listObj ->

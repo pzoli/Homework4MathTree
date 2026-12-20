@@ -61,7 +61,13 @@ class ObjectInstanceEditorActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             intent.getSerializableExtra(EXTRA_OBJECTS_LIST) as? ArrayList<*>
         }
-        val objectsMap = objectsList?.filterIsInstance<ObjectInstance>()?.associateBy { it.name } ?: emptyMap()
+        val objectsMap = mutableMapOf<String, ObjectInstance>()
+        objectsList?.filterIsInstance<ObjectInstance>()?.forEach { obj ->
+            if (obj.className != "ObjectRefNode" || !objectsMap.containsKey(obj.id)) {
+                objectsMap[obj.id] = obj
+                objectsMap[obj.name] = obj
+            }
+        }
 
         val initialProps = run {
             val props = mutableMapOf<String, Any>()
@@ -77,11 +83,14 @@ class ObjectInstanceEditorActivity : ComponentActivity() {
             props
         }
 
+        val initialId = initialObject?.id ?: java.util.UUID.randomUUID().toString()
+
         setContent {
             Homework4MathTreeTheme {
                 ObjectInstanceEditorScreen(
                     isEditing = editingObjectName != null,
                     editingObjectName = editingObjectName,
+                    initialId = initialId,
                     initialName = initialName,
                     initialClassName = initialClassName,
                     initialProps = initialProps,
@@ -145,6 +154,7 @@ class ObjectInstanceEditorActivity : ComponentActivity() {
 fun ObjectInstanceEditorScreen(
     isEditing: Boolean,
     editingObjectName: String?,
+    initialId: String = java.util.UUID.randomUUID().toString(),
     initialName: String,
     initialClassName: String,
     initialProps: Map<String, Any>,
@@ -179,7 +189,13 @@ fun ObjectInstanceEditorScreen(
                 data.getSerializableExtra(ListDetailActivity.EXTRA_OBJECTS_LIST) as? ArrayList<*>
             }
             if (returnedObjectsList != null) {
-                val returnedMap = returnedObjectsList.filterIsInstance<ObjectInstance>().associateBy { it.name }
+                val returnedMap = mutableMapOf<String, ObjectInstance>()
+                returnedObjectsList.filterIsInstance<ObjectInstance>().forEach { obj ->
+                    if (obj.className != "ObjectRefNode" || !returnedMap.containsKey(obj.id)) {
+                        returnedMap[obj.id] = obj
+                        returnedMap[obj.name] = obj
+                    }
+                }
                 objectsMapState = objectsMapState + returnedMap
             }
             if (listObject != null) {
@@ -219,6 +235,7 @@ fun ObjectInstanceEditorScreen(
                             if (objNameInput.isNotEmpty() && objClassInput.isNotEmpty()) {
                                 onSave(
                                     ObjectInstance(
+                                        id = initialId,
                                         name = objNameInput,
                                         className = objClassInput,
                                         properties = objPropsState,
