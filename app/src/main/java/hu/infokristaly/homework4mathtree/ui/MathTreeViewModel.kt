@@ -239,7 +239,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                 subProps[sName] = createTypedPropertyValue(sType, "")
             }
             val varObj = ObjectInstance(name = varName, className = typeName, properties = subProps.toMap())
-            val refNodeObj = ObjectInstance(name = varName, className = "ObjectRefNode", id = varObj.id)
+            val refNodeObj = ObjectPropertyResolver.createObjectRefNode(name = varName, targetObjId = varObj.id, existingRefNodeId = activeWorkspace.objects[varName]?.id)
             val updatedObjects = activeWorkspace.objects + (varName to refNodeObj)
             val updatedRefs = activeWorkspace.objectRefs + (varObj.id to varObj)
             currentWs = ObjectPropertyResolver.updateRefCountsAndCleanup(currentWs.copy(objects = updatedObjects, objectRefs = updatedRefs))
@@ -260,7 +260,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                 subProps[sName] = createTypedPropertyValue(sType, "")
             }
             val varObj = ObjectInstance(name = varName, className = typeName, properties = subProps.toMap())
-            val refNodeObj = ObjectInstance(name = varName, className = "ObjectRefNode", id = varObj.id)
+            val refNodeObj = ObjectPropertyResolver.createObjectRefNode(name = varName, targetObjId = varObj.id, existingRefNodeId = activeWorkspace.objects[varName]?.id)
             val updatedObjects = activeWorkspace.objects + (varName to refNodeObj)
             val updatedRefs = activeWorkspace.objectRefs + (varObj.id to varObj)
             currentWs = ObjectPropertyResolver.updateRefCountsAndCleanup(currentWs.copy(objects = updatedObjects, objectRefs = updatedRefs))
@@ -460,7 +460,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
             updateObjectPropertyWithObject(objectInstance.name, objectInstance)
             return
         }
-        val refNodeObj = ObjectInstance(name = objectInstance.name, className = "ObjectRefNode", id = objectInstance.id)
+        val refNodeObj = ObjectPropertyResolver.createObjectRefNode(name = objectInstance.name, targetObjId = objectInstance.id, existingRefNodeId = activeWorkspace.objects[objectInstance.name]?.id)
         val updatedObjects = activeWorkspace.objects + (objectInstance.name to refNodeObj)
         val updatedRefs = activeWorkspace.objectRefs + (objectInstance.id to objectInstance)
         val rawWs = activeWorkspace.copy(objects = updatedObjects, objectRefs = updatedRefs)
@@ -679,7 +679,7 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                 updatedSim
             }
         } else {
-            val refNodeObj = ObjectInstance(name = existingObj.name, className = "ObjectRefNode", id = updatedObj.id)
+            val refNodeObj = ObjectPropertyResolver.createObjectRefNode(name = existingObj.name, targetObjId = updatedObj.id, existingRefNodeId = currentWs.objects[existingObj.name]?.id)
             val updatedObjects = currentWs.objects + (existingObj.name to refNodeObj)
             val updatedRefs = currentWs.objectRefs + (updatedObj.id to updatedObj)
             val rawWs = currentWs.copy(objects = updatedObjects, objectRefs = updatedRefs)
@@ -856,26 +856,20 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                                 val sourceObj = ObjectPropertyResolver.findObject(sourceObjName, freshWs, simulation)
 
                                                 if (sourceObj != null) {
-                                                    val targetObj = freshWs.objects[action.targetVariable]
-                                                    val updatedTargetObj = if (targetObj != null) {
-                                                        targetObj.copy(
-                                                            id = sourceObj.id,
-                                                            className = sourceObj.className,
-                                                            properties = sourceObj.properties,
-                                                            items = sourceObj.items
-                                                        )
-                                                    } else {
-                                                        ObjectInstance(
-                                                            id = sourceObj.id,
-                                                            name = action.targetVariable,
-                                                            className = sourceObj.className,
-                                                            properties = sourceObj.properties,
-                                                            items = sourceObj.items
-                                                        )
-                                                    }
-                                                    val refNodeObj = ObjectInstance(name = action.targetVariable, className = "ObjectRefNode", id = sourceObj.id)
-                                                    val updatedObjects = freshWs.objects + (action.targetVariable to refNodeObj)
-                                                    val updatedRefs = freshWs.objectRefs + (updatedTargetObj.id to updatedTargetObj)
+                                                    val newObjId = java.util.UUID.randomUUID().toString()
+                                                    val newObjectInRefs = ObjectInstance(
+                                                        id = newObjId,
+                                                        name = action.targetVariable,
+                                                        className = sourceObj.className,
+                                                        properties = sourceObj.properties,
+                                                        items = sourceObj.items
+                                                    )
+
+                                                    val objectsWithoutTarget = freshWs.objects - action.targetVariable
+                                                    val refNodeObj = ObjectPropertyResolver.createObjectRefNode(name = action.targetVariable, targetObjId = newObjId, existingRefNodeId = freshWs.objects[action.targetVariable]?.id)
+                                                    val updatedObjects = objectsWithoutTarget + (action.targetVariable to refNodeObj)
+                                                    val updatedRefs = freshWs.objectRefs + (newObjId to newObjectInRefs)
+
                                                     val rawWs = freshWs.copy(objects = updatedObjects, objectRefs = updatedRefs)
                                                     val cleanedWs = ObjectPropertyResolver.updateRefCountsAndCleanup(rawWs)
                                                     simulation = simulation.copy(workspaces = simulation.workspaces + (currentRuleWsName to cleanedWs))
@@ -959,8 +953,9 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                                     )
                                                     simulation = updatedSim
                                                 } else {
-                                                    val refNodeObj = ObjectInstance(name = target, className = "ObjectRefNode", id = newObj.id)
-                                                    val updatedObjects = freshWs.objects + (target to refNodeObj)
+                                                    val objectsWithoutTarget = freshWs.objects - target
+                                                    val refNodeObj = ObjectPropertyResolver.createObjectRefNode(name = target, targetObjId = newObj.id, existingRefNodeId = freshWs.objects[target]?.id)
+                                                    val updatedObjects = objectsWithoutTarget + (target to refNodeObj)
                                                     val updatedRefs = freshWs.objectRefs + (newObj.id to newObj)
                                                     val rawWs = freshWs.copy(objects = updatedObjects, objectRefs = updatedRefs)
                                                     val cleanedWs = ObjectPropertyResolver.updateRefCountsAndCleanup(rawWs)

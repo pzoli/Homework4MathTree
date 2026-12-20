@@ -57,7 +57,12 @@ class ObjectRefsAdminActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             intent.getSerializableExtra(EXTRA_OBJECTS_LIST) as? ArrayList<*>
         }
-        val objectsMap = objectsList?.filterIsInstance<ObjectInstance>()?.associateBy { it.name } ?: emptyMap()
+        val objectsMap = mutableMapOf<String, ObjectInstance>()
+        objectsList?.filterIsInstance<ObjectInstance>()?.forEach { obj ->
+            if (obj.className != "ObjectRefNode" || !objectsMap.containsKey(obj.name)) {
+                objectsMap[obj.name] = obj
+            }
+        }
 
         setContent {
             Homework4MathTreeTheme {
@@ -283,16 +288,30 @@ fun ObjectRefsAdminScreen(
                                 }
                             }
 
+                            val matchingRefNode = objectsMapState.values.find { it.id == obj.id || it.name == obj.name }
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 OutlinedTextField(
+                                    value = matchingRefNode?.id ?: obj.id,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    label = { Text("ObjectRefNode ID") },
+                                    modifier = Modifier.weight(1.3f),
+                                    singleLine = true,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                                        disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                )
+                                OutlinedTextField(
                                     value = obj.id,
                                     onValueChange = {},
                                     readOnly = true,
-                                    label = { Text("ID (Csak olvasható String)") },
-                                    modifier = Modifier.weight(1.6f),
+                                    label = { Text("Objektum ID") },
+                                    modifier = Modifier.weight(1.3f),
                                     singleLine = true,
                                     colors = OutlinedTextFieldDefaults.colors(
                                         disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
@@ -303,8 +322,8 @@ fun ObjectRefsAdminScreen(
                                     value = obj.refCount.toString(),
                                     onValueChange = {},
                                     readOnly = true,
-                                    label = { Text("refCount (String)") },
-                                    modifier = Modifier.weight(1f),
+                                    label = { Text("refCount") },
+                                    modifier = Modifier.weight(0.8f),
                                     singleLine = true,
                                     colors = OutlinedTextFieldDefaults.colors(
                                         disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),

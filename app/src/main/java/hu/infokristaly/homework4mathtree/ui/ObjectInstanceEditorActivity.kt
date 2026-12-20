@@ -63,8 +63,7 @@ class ObjectInstanceEditorActivity : ComponentActivity() {
         }
         val objectsMap = mutableMapOf<String, ObjectInstance>()
         objectsList?.filterIsInstance<ObjectInstance>()?.forEach { obj ->
-            if (obj.className != "ObjectRefNode" || !objectsMap.containsKey(obj.id)) {
-                objectsMap[obj.id] = obj
+            if (obj.className != "ObjectRefNode" || !objectsMap.containsKey(obj.name)) {
                 objectsMap[obj.name] = obj
             }
         }
@@ -191,8 +190,7 @@ fun ObjectInstanceEditorScreen(
             if (returnedObjectsList != null) {
                 val returnedMap = mutableMapOf<String, ObjectInstance>()
                 returnedObjectsList.filterIsInstance<ObjectInstance>().forEach { obj ->
-                    if (obj.className != "ObjectRefNode" || !returnedMap.containsKey(obj.id)) {
-                        returnedMap[obj.id] = obj
+                    if (obj.className != "ObjectRefNode" || !returnedMap.containsKey(obj.name)) {
                         returnedMap[obj.name] = obj
                     }
                 }

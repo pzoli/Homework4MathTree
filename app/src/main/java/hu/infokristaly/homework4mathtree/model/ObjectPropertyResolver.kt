@@ -129,6 +129,26 @@ object ObjectPropertyResolver {
         }
     }
 
+    fun getReferencedObjectId(obj: ObjectInstance): String {
+        val refProp = obj.properties["refId"]
+        return when (refProp) {
+            is Value.ObjectRefNode -> refProp.id
+            is Value.Text -> refProp.value
+            is ExpressionNode -> refProp.getValue().toDisplayString()
+            is String -> refProp
+            else -> obj.id
+        }
+    }
+
+    fun createObjectRefNode(name: String, targetObjId: String, existingRefNodeId: String? = null): ObjectInstance {
+        return ObjectInstance(
+            id = existingRefNodeId ?: java.util.UUID.randomUUID().toString(),
+            name = name,
+            className = "ObjectRefNode",
+            properties = mapOf("refId" to Value.ObjectRefNode(targetObjId))
+        )
+    }
+
     fun findObject(
         ref: String,
         ws: Workspace,
@@ -142,11 +162,12 @@ object ObjectPropertyResolver {
         val objInObjects = ws.objects[trimmed]
             ?: ws.objects.values.find { it.id == trimmed || it.name.equals(trimmed, ignoreCase = true) }
         if (objInObjects != null) {
-            ws.objectRefs[objInObjects.id]?.let { return it }
+            val targetId = getReferencedObjectId(objInObjects)
+            ws.objectRefs[targetId]?.let { return it }
             return objInObjects
         }
 
-        ws.objectRefs.values.find { it.name.equals(trimmed, ignoreCase = true) }?.let { return it }
+        ws.objectRefs.values.lastOrNull { it.name.equals(trimmed, ignoreCase = true) }?.let { return it }
 
         if (simulation != null) {
             for (targetWs in simulation.workspaces.values) {
@@ -154,10 +175,11 @@ object ObjectPropertyResolver {
                 val targetObjInObjects = targetWs.objects[trimmed]
                     ?: targetWs.objects.values.find { it.id == trimmed || it.name.equals(trimmed, ignoreCase = true) }
                 if (targetObjInObjects != null) {
-                    targetWs.objectRefs[targetObjInObjects.id]?.let { return it }
+                    val targetId = getReferencedObjectId(targetObjInObjects)
+                    targetWs.objectRefs[targetId]?.let { return it }
                     return targetObjInObjects
                 }
-                targetWs.objectRefs.values.find { it.name.equals(trimmed, ignoreCase = true) }?.let { return it }
+                targetWs.objectRefs.values.lastOrNull { it.name.equals(trimmed, ignoreCase = true) }?.let { return it }
             }
         }
 
@@ -253,7 +275,7 @@ object ObjectPropertyResolver {
 
         val updatedRootObj = updateNestedObjectProperty(rootObj, parts.subList(partIdx + 1, parts.size), newValueStr, ws, simulation)
 
-        val refNodeObj = ObjectInstance(name = rootObjName, className = "ObjectRefNode", id = updatedRootObj.id)
+        val refNodeObj = createObjectRefNode(rootObjName, updatedRootObj.id, ws.objects[rootObjName]?.id)
         val updatedObjects = ws.objects + (rootObjName to refNodeObj)
         val updatedRefs = ws.objectRefs + (updatedRootObj.id to updatedRootObj)
         val updatedWs = ws.copy(objects = updatedObjects, objectRefs = updatedRefs)
@@ -345,7 +367,7 @@ object ObjectPropertyResolver {
 
         val updatedRootObj = updateNestedObjectObject(rootObj, parts.subList(partIdx + 1, parts.size), newSubObj, ws, simulation)
 
-        val refNodeObj = ObjectInstance(name = rootObjName, className = "ObjectRefNode", id = updatedRootObj.id)
+        val refNodeObj = createObjectRefNode(rootObjName, updatedRootObj.id, ws.objects[rootObjName]?.id)
         val updatedObjects = ws.objects + (rootObjName to refNodeObj)
         val updatedRefs = ws.objectRefs + (updatedRootObj.id to updatedRootObj)
         val updatedWs = ws.copy(objects = updatedObjects, objectRefs = updatedRefs)
@@ -491,12 +513,9 @@ object ObjectPropertyResolver {
             currentWs.objectRefs.values.forEach { collectEmbeddedIds(it) }
 
             val candidateMap = mutableMapOf<String, ObjectInstance>()
-            currentWs.objectRefs.values.filter { it.id !in embeddedSubObjectIds }.forEach { candidateMap[it.id] = it }
-            currentWs.objects.values.filter { it.id !in embeddedSubObjectIds }.forEach { obj ->
-                if (!candidateMap.containsKey(obj.id)) {
-                    candidateMap[obj.id] = obj
-                }
-            }
+            currentWs.objectRefs.values
+                .filter { it.id !in embeddedSubObjectIds && it.className != "ObjectRefNode" }
+                .forEach { candidateMap[it.id] = it }
 
             if (candidateMap.isEmpty()) break
 
@@ -504,7 +523,8 @@ object ObjectPropertyResolver {
             candidateMap.keys.forEach { refCounts[it] = 0 }
 
             currentWs.objects.values.filter { it.id !in embeddedSubObjectIds }.forEach { rootObj ->
-                refCounts[rootObj.id] = (refCounts[rootObj.id] ?: 0) + 1
+                val targetId = getReferencedObjectId(rootObj)
+                refCounts[targetId] = (refCounts[targetId] ?: 0) + 1
             }
 
             fun countReferencesInObj(containerObj: ObjectInstance) {
@@ -564,8 +584,8 @@ object ObjectPropertyResolver {
             }
 
             val finalRefs = updatedCandidateMap.filterKeys { it !in toRemoveIds }
-            val finalObjects = currentWs.objects.filterValues { it.id !in toRemoveIds }.mapValues { (name, obj) ->
-                ObjectInstance(name = name, className = "ObjectRefNode", id = obj.id)
+            val finalObjects = currentWs.objects.filterValues { getReferencedObjectId(it) !in toRemoveIds }.mapValues { (name, obj) ->
+                createObjectRefNode(name, getReferencedObjectId(obj), obj.id)
             }
 
             currentWs = currentWs.copy(

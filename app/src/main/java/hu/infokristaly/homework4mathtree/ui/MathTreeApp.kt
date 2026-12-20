@@ -984,11 +984,23 @@ fun MathTreeApp(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         OutlinedTextField(
+                                            value = obj.id,
+                                            onValueChange = {},
+                                            readOnly = true,
+                                            label = { Text("ObjectRefNode ID") },
+                                            modifier = Modifier.weight(1.3f),
+                                            singleLine = true,
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                                                disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        )
+                                        OutlinedTextField(
                                             value = canonicalObj.id,
                                             onValueChange = {},
                                             readOnly = true,
-                                            label = { Text("ID (Csak olvasható String)") },
-                                            modifier = Modifier.weight(1.6f),
+                                            label = { Text("Objektum ID") },
+                                            modifier = Modifier.weight(1.3f),
                                             singleLine = true,
                                             colors = OutlinedTextFieldDefaults.colors(
                                                 disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
@@ -999,8 +1011,8 @@ fun MathTreeApp(
                                             value = canonicalObj.refCount.toString(),
                                             onValueChange = {},
                                             readOnly = true,
-                                            label = { Text("refCount (String)") },
-                                            modifier = Modifier.weight(1f),
+                                            label = { Text("refCount") },
+                                            modifier = Modifier.weight(0.8f),
                                             singleLine = true,
                                             colors = OutlinedTextFieldDefaults.colors(
                                                 disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
