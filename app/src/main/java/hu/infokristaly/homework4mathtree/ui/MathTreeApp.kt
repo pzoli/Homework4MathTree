@@ -1865,7 +1865,7 @@ fun RecursiveObjectPropertiesEditor(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "📋 $fullPath (ArrayList):",
+                                text = "📋 $propName (ArrayList):",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -1919,7 +1919,7 @@ fun RecursiveObjectPropertiesEditor(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "📦 $fullPath ($propType):",
+                                text = "📦 $propName ($propType):",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -1956,7 +1956,7 @@ fun RecursiveObjectPropertiesEditor(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "📦 $fullPath ($propType) = null",
+                            text = "📦 $propName ($propType) = null",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1982,11 +1982,11 @@ fun RecursiveObjectPropertiesEditor(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "  $fullPath =",
+                        text = "  $propName =",
                         fontWeight = FontWeight.Bold,
                         fontSize = (13 - depth.coerceAtMost(2)).sp,
                         fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.widthIn(min = (140 + depth * 10).dp, max = (220 + depth * 10).dp),
+                        modifier = Modifier.widthIn(min = 80.dp, max = 160.dp),
                         maxLines = 1
                     )
                     VariableValueInputField(
