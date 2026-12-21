@@ -59,7 +59,8 @@ class ListDetailActivity : ComponentActivity() {
         }
         val objectsMap = mutableMapOf<String, ObjectInstance>()
         objectsList?.filterIsInstance<ObjectInstance>()?.forEach { obj ->
-            if (obj.className != "ObjectRefNode" || !objectsMap.containsKey(obj.name)) {
+            objectsMap[obj.id] = obj
+            if (!objectsMap.containsKey(obj.name)) {
                 objectsMap[obj.name] = obj
             }
         }
@@ -297,8 +298,8 @@ fun ListDetailScreen(
             } else {
                 listObjState.items.forEachIndexed { index, itemValue ->
                     val rawStr = if (itemValue is Value.ObjectRefNode) itemValue.id else itemValue.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
-                    val referencedObj = objectsMapState.values.find { it.id == rawStr }
-                        ?: objectsMapState[rawStr]
+                    val referencedObj = objectsMapState[rawStr]
+                        ?: objectsMapState.values.find { it.id == rawStr }
                         ?: objectsMapState.values.find { it.name.equals(rawStr, ignoreCase = true) }
 
                     Card(
@@ -410,17 +411,17 @@ fun ListDetailScreen(
                                     commitImmediate = true,
                                     onPropertyCommit = { path, valStr ->
                                         val pathSegments = path.split(".")
-                                        val rootObjName = pathSegments[0]
-                                        val targetObj = objectsMapState.values.find { (it.name == rootObjName || it.id == rootObjName) && it.className != "ObjectRefNode" }
-                                            ?: objectsMapState.values.find { it.name == rootObjName || it.id == rootObjName }
-                                            ?: objectsMapState[rootObjName]
+                                        val rootObjId = pathSegments[0]
+                                        val targetObj = objectsMapState[rootObjId]
+                                            ?: objectsMapState.values.find { (it.id == rootObjId || it.name == rootObjId) && it.className != "ObjectRefNode" }
+                                            ?: objectsMapState.values.find { it.id == rootObjId || it.name == rootObjId }
                                         if (targetObj != null) {
                                             val relativePath = pathSegments.subList(1, pathSegments.size)
                                             val propType = resolvePropertyType(targetObj.className, relativePath, classDefsMap)
                                             val typedVal = createTypedPropertyValue(propType, valStr)
                                             val updatedProps = updateLocalNestedPropertyValue(targetObj.properties, relativePath, typedVal)
                                             val updatedObj = targetObj.copy(properties = updatedProps)
-                                            objectsMapState = objectsMapState + (targetObj.name to updatedObj) + (targetObj.id to updatedObj)
+                                            objectsMapState = objectsMapState + (targetObj.id to updatedObj) + (targetObj.name to updatedObj)
                                         }
                                     },
                                     onCreateSubObject = { pPath, pName, targetClass ->
@@ -436,29 +437,29 @@ fun ListDetailScreen(
                                         )
 
                                         val pathSegments = pPath.split(".")
-                                        val rootObjName = pathSegments[0]
-                                        val targetObj = objectsMapState.values.find { (it.name == rootObjName || it.id == rootObjName) && it.className != "ObjectRefNode" }
-                                            ?: objectsMapState.values.find { it.name == rootObjName || it.id == rootObjName }
-                                            ?: objectsMapState[rootObjName]
+                                        val rootObjId = pathSegments[0]
+                                        val targetObj = objectsMapState[rootObjId]
+                                            ?: objectsMapState.values.find { (it.id == rootObjId || it.name == rootObjId) && it.className != "ObjectRefNode" }
+                                            ?: objectsMapState.values.find { it.id == rootObjId || it.name == rootObjId }
                                         if (targetObj != null) {
                                             val relativePath = pathSegments.subList(1, pathSegments.size)
                                             val fullRelativeSegments = relativePath + pName
                                             val updatedProps = updateLocalNestedObject(targetObj.properties, fullRelativeSegments, createdSubObj)
                                             val updatedObj = targetObj.copy(properties = updatedProps)
-                                            objectsMapState = objectsMapState + (targetObj.name to updatedObj) + (targetObj.id to updatedObj)
+                                            objectsMapState = objectsMapState + (targetObj.id to updatedObj) + (targetObj.name to updatedObj)
                                         }
                                     },
                                     onNullifySubObject = { path ->
                                         val pathSegments = path.split(".")
-                                        val rootObjName = pathSegments[0]
-                                        val targetObj = objectsMapState.values.find { (it.name == rootObjName || it.id == rootObjName) && it.className != "ObjectRefNode" }
-                                            ?: objectsMapState.values.find { it.name == rootObjName || it.id == rootObjName }
-                                            ?: objectsMapState[rootObjName]
+                                        val rootObjId = pathSegments[0]
+                                        val targetObj = objectsMapState[rootObjId]
+                                            ?: objectsMapState.values.find { (it.id == rootObjId || it.name == rootObjId) && it.className != "ObjectRefNode" }
+                                            ?: objectsMapState.values.find { it.id == rootObjId || it.name == rootObjId }
                                         if (targetObj != null) {
                                             val relativePath = pathSegments.subList(1, pathSegments.size)
                                             val updatedProps = updateLocalNestedPropertyValue(targetObj.properties, relativePath, StringNode(""))
                                             val updatedObj = targetObj.copy(properties = updatedProps)
-                                            objectsMapState = objectsMapState + (targetObj.name to updatedObj) + (targetObj.id to updatedObj)
+                                            objectsMapState = objectsMapState + (targetObj.id to updatedObj) + (targetObj.name to updatedObj)
                                         }
                                     },
                                     onOpenListEditor = { listObj ->

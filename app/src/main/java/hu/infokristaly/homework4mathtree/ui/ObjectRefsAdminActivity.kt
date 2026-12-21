@@ -288,14 +288,16 @@ fun ObjectRefsAdminScreen(
                                 }
                             }
 
-                            val matchingRefNode = objectsMapState.values.find { it.id == obj.id || it.name == obj.name }
+                            val matchingRefNode = objectsMapState.values.find {
+                                ObjectPropertyResolver.getReferencedObjectId(it, null) == obj.id || it.name == obj.name
+                            }
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 OutlinedTextField(
-                                    value = matchingRefNode?.id ?: obj.id,
+                                    value = matchingRefNode?.id ?: "Nincs (lista / névtelen elem)",
                                     onValueChange = {},
                                     readOnly = true,
                                     label = { Text("ObjectRefNode ID") },
@@ -340,12 +342,16 @@ fun ObjectRefsAdminScreen(
                                 color = MaterialTheme.colorScheme.primary
                             )
 
+                            val allObjectsAndRefsMap = objectRefsState.values
+                                .flatMap { listOf(it.name to it, it.id to it) }
+                                .toMap()
+
                             RecursiveObjectPropertiesEditor(
                                 parentPath = obj.name,
                                 properties = obj.properties,
                                 className = obj.className,
                                 classDefsList = classDefsMap,
-                                objectsList = objectRefsState.values.associateBy { it.name },
+                                objectsList = allObjectsAndRefsMap,
                                 depth = 0,
                                 commitImmediate = true,
                                 onPropertyCommit = { path, valStr ->
@@ -385,6 +391,15 @@ fun ObjectRefsAdminScreen(
                                         val updatedObj = obj.copy(properties = updatedProps)
                                         objectRefsState = objectRefsState + (obj.id to updatedObj)
                                     }
+                                },
+                                onOpenListEditor = { listObj ->
+                                    ListDetailActivity.launch(
+                                        context = context,
+                                        launcher = createObjectLauncher,
+                                        listObject = listObj,
+                                        classDefs = classDefsMap.values.toList(),
+                                        objects = objectRefsState.values.toList()
+                                    )
                                 }
                             )
                         }

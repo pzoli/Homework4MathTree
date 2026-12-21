@@ -26,6 +26,14 @@ object ObjectPropertyResolver {
             "VariableNode" -> {
                 VariableNode(trimmed, Value.Text(trimmed))
             }
+            "ArrayList", "List" -> {
+                ObjectInstance(
+                    name = "",
+                    className = "ArrayList",
+                    properties = emptyMap(),
+                    items = emptyList()
+                )
+            }
             else -> {
                 StringNode(trimmed.removeSurrounding("\"").removeSurrounding("'"))
             }
@@ -129,16 +137,26 @@ object ObjectPropertyResolver {
         }
     }
 
-    fun getReferencedObjectId(obj: ObjectInstance): String {
+    fun getReferencedObjectId(obj: ObjectInstance, ws: Workspace? = null): String {
         val refProp = obj.properties["refId"]
-        return when (refProp) {
+        val targetId = when (refProp) {
             is Value.ObjectRefNode -> refProp.id
             is Value.Text -> refProp.value
             is ExpressionNode -> refProp.getValue().toDisplayString()
             is String -> refProp
             else -> obj.id
         }
+        if (ws != null && (targetId == obj.id || !ws.objectRefs.containsKey(targetId))) {
+            val matchedObj = ws.objectRefs[targetId]
+                ?: ws.objectRefs.values.find { it.name.equals(obj.name, ignoreCase = true) }
+            if (matchedObj != null) {
+                return matchedObj.id
+            }
+        }
+        return targetId
     }
+
+    fun getReferencedObjectId(obj: ObjectInstance): String = getReferencedObjectId(obj, null)
 
     fun createObjectRefNode(name: String, targetObjId: String, existingRefNodeId: String? = null): ObjectInstance {
         return ObjectInstance(
@@ -162,9 +180,11 @@ object ObjectPropertyResolver {
         val objInObjects = ws.objects[trimmed]
             ?: ws.objects.values.find { it.id == trimmed || it.name.equals(trimmed, ignoreCase = true) }
         if (objInObjects != null) {
-            val targetId = getReferencedObjectId(objInObjects)
+            val targetId = getReferencedObjectId(objInObjects, ws)
             ws.objectRefs[targetId]?.let { return it }
-            return objInObjects
+            if (objInObjects.className != "ObjectRefNode") {
+                return objInObjects
+            }
         }
 
         ws.objectRefs.values.lastOrNull { it.name.equals(trimmed, ignoreCase = true) }?.let { return it }
@@ -175,9 +195,11 @@ object ObjectPropertyResolver {
                 val targetObjInObjects = targetWs.objects[trimmed]
                     ?: targetWs.objects.values.find { it.id == trimmed || it.name.equals(trimmed, ignoreCase = true) }
                 if (targetObjInObjects != null) {
-                    val targetId = getReferencedObjectId(targetObjInObjects)
+                    val targetId = getReferencedObjectId(targetObjInObjects, targetWs)
                     targetWs.objectRefs[targetId]?.let { return it }
-                    return targetObjInObjects
+                    if (targetObjInObjects.className != "ObjectRefNode") {
+                        return targetObjInObjects
+                    }
                 }
                 targetWs.objectRefs.values.lastOrNull { it.name.equals(trimmed, ignoreCase = true) }?.let { return it }
             }
@@ -459,14 +481,44 @@ object ObjectPropertyResolver {
 
         while (partIdx < parts.size) {
             val propName = parts[partIdx]
-            val propValueAny = currentObj.properties[propName] ?: currentObj.properties[propName.lowercase()] ?: return null
+            val propValueAny = currentObj.properties[propName] ?: currentObj.properties[propName.lowercase()]
 
             if (propValueAny is ObjectInstance) {
                 currentObj = propValueAny
-            } else {
+            } else if (propValueAny != null) {
                 val nextObjName = getPropertyValueAsString(propValueAny).trim().removeSurrounding("\"").removeSurrounding("'")
-                val nextObj = findObject(nextObjName, ws, simulation) ?: return null
-                currentObj = nextObj
+                val nextObj = if (nextObjName.isNotEmpty()) findObject(nextObjName, ws, simulation) else null
+                if (nextObj != null) {
+                    currentObj = nextObj
+                } else {
+                    val classDef = findClassDef(currentObj.className, ws, simulation)
+                    val propType = classDef?.properties?.get(propName) ?: classDef?.properties?.get(propName.lowercase())
+                    if (propType != null && (propType.equals("ArrayList", ignoreCase = true) || propType.equals("List", ignoreCase = true))) {
+                        val newArrayListObj = ObjectInstance(
+                            name = "${currentObj.name}_$propName",
+                            className = "ArrayList",
+                            properties = emptyMap(),
+                            items = emptyList()
+                        )
+                        currentObj = newArrayListObj
+                    } else {
+                        return null
+                    }
+                }
+            } else {
+                val classDef = findClassDef(currentObj.className, ws, simulation)
+                val propType = classDef?.properties?.get(propName) ?: classDef?.properties?.get(propName.lowercase())
+                if (propType != null && (propType.equals("ArrayList", ignoreCase = true) || propType.equals("List", ignoreCase = true))) {
+                    val newArrayListObj = ObjectInstance(
+                        name = "${currentObj.name}_$propName",
+                        className = "ArrayList",
+                        properties = emptyMap(),
+                        items = emptyList()
+                    )
+                    currentObj = newArrayListObj
+                } else {
+                    return null
+                }
             }
             partIdx++
         }
@@ -479,7 +531,15 @@ object ObjectPropertyResolver {
         ws: Workspace,
         simulation: Simulation? = null
     ): Value {
-        if (value is Value.ObjectRefNode) return value
+        if (value is Value.ObjectRefNode) {
+            val objInObjects = ws.objects.values.find { it.id == value.id }
+            if (objInObjects != null) {
+                val targetId = getReferencedObjectId(objInObjects)
+                return Value.ObjectRefNode(targetId)
+            }
+            val targetObj = findObject(value.id, ws, simulation)
+            return if (targetObj != null) Value.ObjectRefNode(targetObj.id) else value
+        }
         val strVal = value.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
         if (strVal.isEmpty()) return value
         val targetObj = findObject(strVal, ws, simulation)
@@ -583,10 +643,14 @@ object ObjectPropertyResolver {
                 changed = true
             }
 
+            val uuidRegex = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
             val finalRefs = updatedCandidateMap.filterKeys { it !in toRemoveIds }
-            val finalObjects = currentWs.objects.filterValues { getReferencedObjectId(it) !in toRemoveIds }.mapValues { (name, obj) ->
-                createObjectRefNode(name, getReferencedObjectId(obj), obj.id)
-            }
+            val finalObjects = currentWs.objects
+                .filterKeys { key -> !uuidRegex.matches(key) }
+                .filterValues { getReferencedObjectId(it, currentWs) !in toRemoveIds }
+                .mapValues { (name, obj) ->
+                    createObjectRefNode(name, getReferencedObjectId(obj, currentWs), obj.id)
+                }
 
             currentWs = currentWs.copy(
                 objects = finalObjects,

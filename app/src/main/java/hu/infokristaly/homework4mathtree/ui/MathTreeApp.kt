@@ -1073,6 +1073,16 @@ fun MathTreeApp(
                                         },
                                         onNullifySubObject = { path ->
                                             viewModel.nullifyObjectProperty(path)
+                                        },
+                                        onOpenListEditor = { listObj ->
+                                            val allObjectsAndRefs = (viewModel.objectRefsList.values + objectsList.values).distinctBy { it.id }
+                                            ListDetailActivity.launch(
+                                                context = context,
+                                                launcher = listDetailLauncher,
+                                                listObject = listObj,
+                                                classDefs = allSimulationClassDefsList,
+                                                objects = allObjectsAndRefs
+                                            )
                                         }
                                     )
                                 }

@@ -606,6 +606,10 @@ class MathExpressionParser {
                 if (obj.className.equals("ArrayList", ignoreCase = true) || obj.className.equals("List", ignoreCase = true)) {
                     return Value.ListValue(obj.items.toList())
                 }
+                val targetObj = ObjectPropertyResolver.findObject(varName, currentWs, simulation)
+                if (targetObj != null) {
+                    return Value.ObjectRefNode(targetObj.id)
+                }
                 return Value.Text(obj.name)
             }
 

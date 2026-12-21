@@ -1451,7 +1451,222 @@ class MathParserTest {
         val json = sim.toJsonString()
         assertFalse(json.contains("\"kosár\": \"ArrayList\""))
     }
+
+    @Test
+    fun testMathtreeTesztJsonImportAndRefIdResolution() {
+        val file = java.io.File("/Users/pzoli/Downloads/mathtree_teszt.json")
+        if (!file.exists()) return
+        val jsonStr = file.readText()
+        val sim = Simulation.fromJsonString(jsonStr)
+        val ws = sim.workspaces["kert"]!!
+
+        val a1ObjRefNode = ws.objects["a1"]
+        assertNotNull(a1ObjRefNode)
+        val targetId = ObjectPropertyResolver.getReferencedObjectId(a1ObjRefNode!!, ws)
+        assertNotEquals(a1ObjRefNode.id, targetId)
+        val actualA1 = ws.objectRefs[targetId]
+        assertNotNull(actualA1)
+        assertEquals("Alma", actualA1!!.className)
+
+        val foundA1 = ObjectPropertyResolver.findObject("a1", ws)
+        assertNotNull(foundA1)
+        assertEquals("Alma", foundA1!!.className)
+    }
+
+    @Test
+    fun testMathtreeTestJsonImportAndAdminDisplay() {
+        val file = java.io.File("/Users/pzoli/Downloads/mathtree_test.json")
+        if (!file.exists()) return
+        val jsonStr = file.readText()
+        val sim = Simulation.fromJsonString(jsonStr)
+        val ws = sim.workspaces["kert"]!!
+
+        // Ensure no UUID keys exist in objects map
+        val uuidRegex = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+        assertTrue(ws.objects.keys.none { uuidRegex.matches(it) })
+
+        // Check almafa1 ObjectRefNode ID vs Object ID
+        val almafa1RefNode = ws.objects["almafa1"]
+        assertNotNull(almafa1RefNode)
+        val targetId = ObjectPropertyResolver.getReferencedObjectId(almafa1RefNode!!, ws)
+        assertNotEquals(almafa1RefNode.id, targetId)
+
+        // Check kosár ObjectRefNode ID vs Object ID
+        val kosarRefNode = ws.objects["kosár"]
+        assertNotNull(kosarRefNode)
+        val kosarTargetId = ObjectPropertyResolver.getReferencedObjectId(kosarRefNode!!, ws)
+        assertNotEquals(kosarRefNode.id, kosarTargetId)
+    }
+
+    @Test
+    fun testMathtreeTeszt2JsonImportSelfRefRecovery() {
+        val file = java.io.File("/Users/pzoli/Downloads/mathtree_teszt2.json")
+        if (!file.exists()) return
+        val jsonStr = file.readText()
+        val sim = Simulation.fromJsonString(jsonStr)
+        val ws = sim.workspaces["kert"]!!
+
+        val rohadtObjRefNode = ws.objects["rohadt"]
+        assertNotNull(rohadtObjRefNode)
+        val targetId = ObjectPropertyResolver.getReferencedObjectId(rohadtObjRefNode!!, ws)
+        assertNotEquals(rohadtObjRefNode.id, targetId)
+        val actualRohadt = ws.objectRefs[targetId]
+        assertNotNull(actualRohadt)
+        assertEquals("Alma", actualRohadt!!.className)
+
+        val foundRohadt = ObjectPropertyResolver.findObject("rohadt", ws)
+        assertNotNull(foundRohadt)
+        assertEquals("Alma", foundRohadt!!.className)
+
+        val foundKosar = ObjectPropertyResolver.findObject("kosár", ws)
+        assertNotNull(foundKosar)
+        assertEquals("ArrayList", foundKosar!!.className)
+    }
+
+    @Test
+    fun testListAddRuleEvaluationNestedArrayListProperty() {
+        val classAlma = ClassDef("Alma", mapOf("szín" to "StringNode", "súly" to "NumberNode"))
+        val classAlmafa = ClassDef("Almafa", mapOf("kor" to "NumberNode", "almák" to "ArrayList"))
+        val almafa1 = ObjectInstance(name = "almafa1", className = "Almafa", properties = mapOf("kor" to NumberNode(15.0), "almák" to StringNode("")))
+        val a1 = ObjectInstance(name = "a1", className = "Alma", properties = mapOf("szín" to StringNode("zöld")))
+
+        val a1RefNode = ObjectPropertyResolver.createObjectRefNode("a1", a1.id)
+        val almafa1RefNode = ObjectPropertyResolver.createObjectRefNode("almafa1", almafa1.id)
+
+        val ws = Workspace(
+            name = "kert",
+            classDefs = mapOf("Alma" to classAlma, "Almafa" to classAlmafa),
+            objects = mapOf("a1" to a1RefNode, "almafa1" to almafa1RefNode),
+            objectRefs = mapOf(a1.id to a1, almafa1.id to almafa1)
+        )
+        val sim = Simulation("kert", mapOf("kert" to ws))
+
+        val listObj = ObjectPropertyResolver.findObjectInstanceByPath("almafa1.almák", ws, sim)
+        assertNotNull(listObj)
+        assertEquals("ArrayList", listObj!!.className)
+
+        val evaluatedVal = Value.ObjectRefNode(a1.id)
+        val resolvedVal = ObjectPropertyResolver.resolveListElementValue(evaluatedVal, ws, sim)
+        val updatedListObj = listObj.copy(items = listObj.items + resolvedVal)
+
+        val updatedSim = ObjectPropertyResolver.updateObjectPropertyObject("almafa1.almák", updatedListObj, ws, sim)
+        val updatedWs = updatedSim.workspaces["kert"]!!
+        val updatedAlmafa1 = ObjectPropertyResolver.findObject("almafa1", updatedWs)!!
+
+        val propAlmak = updatedAlmafa1.properties["almák"] as? ObjectInstance
+        assertNotNull(propAlmak)
+        assertEquals(1, propAlmak!!.items.size)
+        assertEquals(a1.id, (propAlmak.items[0] as Value.ObjectRefNode).id)
+    }
+
+    @Test
+    fun testListDetailObjectsMapKeyedByIdForDuplicateObjectNames() {
+        val classAlma = ClassDef("Alma", mapOf("szín" to "StringNode", "súly" to "NumberNode"))
+        val alma1 = ObjectInstance(id = "id_alma_1", name = "a1", className = "Alma", properties = mapOf("szín" to StringNode("zöld"), "súly" to NumberNode(10.0)))
+        val alma2 = ObjectInstance(id = "id_alma_2", name = "a1", className = "Alma", properties = mapOf("szín" to StringNode("zöld"), "súly" to NumberNode(12.0)))
+        val alma3 = ObjectInstance(id = "id_alma_3", name = "a1", className = "Alma", properties = mapOf("szín" to StringNode("piros"), "súly" to NumberNode(15.0)))
+
+        val listObj = ObjectInstance(
+            name = "kosár",
+            className = "ArrayList",
+            items = listOf(
+                Value.ObjectRefNode(alma1.id),
+                Value.ObjectRefNode(alma2.id),
+                Value.ObjectRefNode(alma3.id)
+            )
+        )
+
+        val objectsList = listOf(alma1, alma2, alma3, listObj)
+        val objectsMap = mutableMapOf<String, ObjectInstance>()
+        objectsList.forEach { obj ->
+            objectsMap[obj.id] = obj
+            if (!objectsMap.containsKey(obj.name)) {
+                objectsMap[obj.name] = obj
+            }
+        }
+
+        // Verify that every item in listObj.items resolves to its distinct ObjectInstance
+        val found1 = objectsMap[alma1.id] ?: objectsMap.values.find { it.id == alma1.id }
+        val found2 = objectsMap[alma2.id] ?: objectsMap.values.find { it.id == alma2.id }
+        val found3 = objectsMap[alma3.id] ?: objectsMap.values.find { it.id == alma3.id }
+
+        assertNotNull(found1)
+        assertNotNull(found2)
+        assertNotNull(found3)
+
+        assertEquals("id_alma_1", found1!!.id)
+        assertEquals("id_alma_2", found2!!.id)
+        assertEquals("id_alma_3", found3!!.id)
+
+        assertEquals("10", ObjectPropertyResolver.getPropertyValueAsString(found1.properties["súly"]))
+        assertEquals("12", ObjectPropertyResolver.getPropertyValueAsString(found2.properties["súly"]))
+        assertEquals("15", ObjectPropertyResolver.getPropertyValueAsString(found3.properties["súly"]))
+    }
+
+    @Test
+    fun testFullRule2ExecutionOnImportedMathtreeTesztJson() {
+        val file = java.io.File("/Users/pzoli/Downloads/mathtree_teszt.json")
+        if (!file.exists()) return
+        val jsonStr = file.readText()
+        var sim = Simulation.fromJsonString(jsonStr)
+        var ws = sim.workspaces["kert"]!!
+
+        val rule2 = ws.rules.find { it.name == "Szabály 2" }
+        assertNotNull(rule2)
+
+        // Set almafa1.kor to 15 so condition is met
+        sim = ObjectPropertyResolver.updateObjectPropertyPath("almafa1.kor", "15", ws, sim)
+        ws = sim.workspaces["kert"]!!
+
+        val parser = MathExpressionParser()
+        val condNode = parser.parse(rule2!!.conditionExpression, emptyMap(), emptyMap(), false, sim, ws)
+        assertTrue(condNode.getValue().toBoolean())
+
+        // Execute Rule 2 actions manually as ViewModel does
+        var freshWs = ws
+        val action1 = rule2.actions.find { it is RuleAction.CreateObject } as RuleAction.CreateObject
+        val newObj = ObjectInstance(name = "a1", className = action1.className, properties = mapOf("szín" to StringNode(""), "súly" to NumberNode(0.0)))
+        val a1RefNode = ObjectPropertyResolver.createObjectRefNode("a1", newObj.id)
+        freshWs = freshWs.copy(
+            objects = freshWs.objects + ("a1" to a1RefNode),
+            objectRefs = freshWs.objectRefs + (newObj.id to newObj)
+        )
+        sim = sim.copy(workspaces = sim.workspaces + ("kert" to freshWs))
+
+        // Action 2 & 3: Assignments
+        sim = ObjectPropertyResolver.updateObjectPropertyPath("a1.szín", "zöld", freshWs, sim)
+        freshWs = sim.workspaces["kert"]!!
+        sim = ObjectPropertyResolver.updateObjectPropertyPath("a1.súly", "15", freshWs, sim)
+        freshWs = sim.workspaces["kert"]!!
+
+        // Action 4: ListAdd
+        val action4 = rule2.actions.find { it is RuleAction.ListAdd } as RuleAction.ListAdd
+        val almafa1Obj = ObjectPropertyResolver.findObject("almafa1", freshWs, sim)
+        assertNotNull("almafa1Obj is null!", almafa1Obj)
+
+        val listObj = ObjectPropertyResolver.findObjectInstanceByPath(action4.listName, freshWs, sim)
+        assertNotNull("listObj is null!", listObj)
+
+        val a1Obj = ObjectPropertyResolver.findObject("a1", freshWs, sim)
+        assertNotNull("a1Obj is null!", a1Obj)
+
+        val resolvedVal = ObjectPropertyResolver.resolveListElementValue(Value.ObjectRefNode(a1Obj!!.id), freshWs, sim)
+        val updatedListObj = listObj!!.copy(items = listObj.items + resolvedVal)
+
+        sim = ObjectPropertyResolver.updateObjectPropertyObject(action4.listName, updatedListObj, freshWs, sim)
+        freshWs = sim.workspaces["kert"]!!
+
+        val updatedAlmafa1 = ObjectPropertyResolver.findObject("almafa1", freshWs, sim)
+        assertNotNull(updatedAlmafa1)
+        val almakVal = updatedAlmafa1!!.properties["almák"]
+        println("ALMAKVAL: $almakVal (type: ${almakVal?.javaClass?.name})")
+        assertTrue(almakVal is ObjectInstance)
+        val almakProp = almakVal as ObjectInstance
+        assertEquals(1, almakProp.items.size)
+        assertEquals(a1Obj.id, (almakProp.items[0] as Value.ObjectRefNode).id)
+    }
 }
+
 
 
 

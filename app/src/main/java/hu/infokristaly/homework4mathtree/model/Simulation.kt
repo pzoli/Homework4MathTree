@@ -892,7 +892,7 @@ data class Workspace(
             objectsMap.values.forEach { collectEmbeddedIds(it) }
             objectRefsMap.values.forEach { collectEmbeddedIds(it) }
 
-            val cleanedObjectRefs = objectRefsMap.filterKeys { it !in embeddedIds }
+            val cleanedObjectRefs = objectRefsMap.filterKeys { it !in embeddedIds }.toMutableMap()
 
             fun resolveItemsObjectRefs(obj: ObjectInstance): ObjectInstance {
                 if (obj.items.isEmpty()) return obj
@@ -911,12 +911,76 @@ data class Workspace(
                 return obj.copy(items = newItems)
             }
 
-            val finalObjectsMap = objectsMap.mapValues { (name, obj) ->
-                ObjectInstance(name = name, className = "ObjectRefNode", id = obj.id)
+            val finalObjectsMap = mutableMapOf<String, ObjectInstance>()
+
+            objectsMap.forEach { (name, obj) ->
+                if (obj.className == "ObjectRefNode") {
+                    var targetId = ObjectPropertyResolver.getReferencedObjectId(obj, Workspace(name = name, objectRefs = cleanedObjectRefs))
+                    if (!cleanedObjectRefs.containsKey(targetId)) {
+                        if (cleanedObjectRefs.containsKey(obj.id)) {
+                            targetId = obj.id
+                        } else {
+                            val matched = cleanedObjectRefs.values.find { it.name.equals(name, ignoreCase = true) }
+                            if (matched != null) {
+                                targetId = matched.id
+                            }
+                        }
+                    }
+                    if (!cleanedObjectRefs.containsKey(targetId)) {
+                        val isListInRules = rulesList.any { rule ->
+                            rule.actions.any { act ->
+                                (act is RuleAction.ListAdd && (act.listName.equals(name, ignoreCase = true) || act.listName.startsWith("$name."))) ||
+                                (act is RuleAction.ListInsert && (act.listName.equals(name, ignoreCase = true) || act.listName.startsWith("$name."))) ||
+                                (act is RuleAction.ListRemove && (act.listName.equals(name, ignoreCase = true) || act.listName.startsWith("$name."))) ||
+                                (act is RuleAction.ListRemoveAt && (act.listName.equals(name, ignoreCase = true) || act.listName.startsWith("$name."))) ||
+                                (act is RuleAction.ListSet && (act.listName.equals(name, ignoreCase = true) || act.listName.startsWith("$name."))) ||
+                                (act is RuleAction.ListClear && (act.listName.equals(name, ignoreCase = true) || act.listName.startsWith("$name.")))
+                            }
+                        }
+                        val createObjClassName = rulesList.mapNotNull { r ->
+                            r.actions.filterIsInstance<RuleAction.CreateObject>().find { it.target.equals(name, ignoreCase = true) }?.className
+                        }.firstOrNull()
+
+                        val className = (map["variableTypes"] as? Map<*, *>)?.get(name)?.toString()
+                            ?: createObjClassName
+                            ?: classDefsMap.keys.find { it.equals(name, ignoreCase = true) }
+                            ?: classDefsMap.keys.find { name.lowercase().startsWith(it.lowercase()) || it.lowercase().startsWith(name.lowercase()) }
+                            ?: classDefsMap.values.find { cDef ->
+                                cDef.properties.keys.any { pName ->
+                                    rulesList.any { r -> r.toRuleText().lowercase().contains("$name.$pName".lowercase()) }
+                                }
+                            }?.name
+                            ?: if (isListInRules) "ArrayList" else null
+
+                        if (className != null) {
+                            val cDef = classDefsMap[className]
+                            val subProps = mutableMapOf<String, Any>()
+                            cDef?.properties?.forEach { (pName, pType) ->
+                                subProps[pName] = ObjectPropertyResolver.createTypedPropertyValue(pType, "")
+                            }
+                            val newInst = ObjectInstance(
+                                id = targetId,
+                                name = name,
+                                className = className,
+                                properties = subProps.toMap()
+                            )
+                            cleanedObjectRefs[targetId] = newInst
+                        }
+                    }
+                    finalObjectsMap[name] = ObjectPropertyResolver.createObjectRefNode(name, targetId, obj.id)
+                } else {
+                    if (!cleanedObjectRefs.containsKey(obj.id)) {
+                        cleanedObjectRefs[obj.id] = obj
+                    }
+                    finalObjectsMap[name] = ObjectPropertyResolver.createObjectRefNode(name, obj.id, obj.id)
+                }
             }
+
+            val uuidRegex = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+            val sanitizedObjectsMap = finalObjectsMap.filterKeys { key -> !uuidRegex.matches(key) }
             val finalObjectRefsMap = cleanedObjectRefs.mapValues { (_, obj) -> resolveItemsObjectRefs(obj) }
 
-            return Workspace(name, varsMap.toMap(), varTypesMap.toMap(), funcsList.toList(), rulesList.toList(), timersList.toList(), classDefsMap.toMap(), finalObjectsMap.toMap(), finalObjectRefsMap.toMap())
+            return Workspace(name, varsMap.toMap(), varTypesMap.toMap(), funcsList.toList(), rulesList.toList(), timersList.toList(), classDefsMap.toMap(), sanitizedObjectsMap.toMap(), finalObjectRefsMap.toMap())
         }
     }
 }
