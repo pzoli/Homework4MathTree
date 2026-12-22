@@ -288,32 +288,16 @@ fun ObjectRefsAdminScreen(
                                 }
                             }
 
-                            val matchingRefNode = objectsMapState.values.find {
-                                ObjectPropertyResolver.getReferencedObjectId(it, null) == obj.id || it.name == obj.name
-                            }
-
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 OutlinedTextField(
-                                    value = matchingRefNode?.id ?: "Nincs (lista / névtelen elem)",
-                                    onValueChange = {},
-                                    readOnly = true,
-                                    label = { Text("ObjectRefNode ID") },
-                                    modifier = Modifier.weight(1.3f),
-                                    singleLine = true,
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                                        disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                )
-                                OutlinedTextField(
                                     value = obj.id,
                                     onValueChange = {},
                                     readOnly = true,
                                     label = { Text("Objektum ID") },
-                                    modifier = Modifier.weight(1.3f),
+                                    modifier = Modifier.weight(2f),
                                     singleLine = true,
                                     colors = OutlinedTextFieldDefaults.colors(
                                         disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
