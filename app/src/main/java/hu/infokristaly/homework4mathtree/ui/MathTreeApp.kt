@@ -1028,7 +1028,16 @@ fun MathTreeApp(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = if (canonicalObj.items.isEmpty()) "Lista üres []" else "Elemek (${canonicalObj.items.size}): [${canonicalObj.items.joinToString(", ") { it.toDisplayString() }}]",
+                                                text = if (canonicalObj.items.isEmpty()) "Lista üres []" else {
+                                                    val displayItems = canonicalObj.items.map { item ->
+                                                        val strVal = item.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
+                                                        val targetObj = viewModel.objectRefsList[strVal]
+                                                            ?: ObjectPropertyResolver.findObject(strVal, activeWorkspace, viewModel.simulation)
+                                                        val nameStr = targetObj?.name ?: item.toDisplayString()
+                                                        "$nameStr ($strVal)"
+                                                    }
+                                                    "Elemek (${canonicalObj.items.size}): [${displayItems.joinToString(", ")}]"
+                                                },
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 color = MaterialTheme.colorScheme.primary,
@@ -1906,7 +1915,8 @@ fun RecursiveObjectPropertiesEditor(
                                 val displayItems = listObj.items.map { item ->
                                     val strVal = item.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
                                     val targetObj = objectsList[strVal] ?: objectsList.values.find { it.id == strVal || it.name.equals(strVal, ignoreCase = true) }
-                                    targetObj?.name ?: item.toDisplayString()
+                                    val nameStr = targetObj?.name ?: item.toDisplayString()
+                                    "$nameStr ($strVal)"
                                 }
                                 "Elemek (${listObj.items.size}): [${displayItems.joinToString(", ")}]"
                             },

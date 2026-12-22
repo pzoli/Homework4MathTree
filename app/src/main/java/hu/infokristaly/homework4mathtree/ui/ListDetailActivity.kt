@@ -356,7 +356,7 @@ fun ListDetailScreen(
                                         )
                                     } else {
                                         Text(
-                                            text = "🔗 ObjectRefNode ID: $rawStr",
+                                            text = "🔗 Objektum ID: $rawStr",
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 14.sp,
                                             color = MaterialTheme.colorScheme.primary
@@ -379,12 +379,11 @@ fun ListDetailScreen(
                                 }
                             }
 
-                            // Mindig jelenítse meg az ObjectRefNode ID értékét
                             OutlinedTextField(
-                                value = if (itemValue is Value.ObjectRefNode) itemValue.id else rawStr,
+                                value = referencedObj?.id ?: (if (itemValue is Value.ObjectRefNode) itemValue.id else rawStr),
                                 onValueChange = {},
                                 readOnly = true,
-                                label = { Text("ObjectRefNode ID (Csak olvasható String)") },
+                                label = { Text("Objektum ID") },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
                                 colors = OutlinedTextFieldDefaults.colors(
