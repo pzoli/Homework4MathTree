@@ -1524,6 +1524,35 @@ class MathParserTest {
     }
 
     @Test
+    fun testMathtree2TestJsonImportAndListUpdate() {
+        val file = java.io.File("/Users/pzoli/Downloads/mathtree_2test.json")
+        if (!file.exists()) return
+        val jsonStr = file.readText()
+        val sim = Simulation.fromJsonString(jsonStr)
+        val ws = sim.workspaces["kert"]!!
+
+        val cleanedWs = ObjectPropertyResolver.updateRefCountsAndCleanup(ws)
+        val almafa1Obj = ObjectPropertyResolver.findObject("almafa1", cleanedWs)
+        assertNotNull(almafa1Obj)
+
+        // Ensure no empty string key exists in almafa1.properties
+        assertFalse(almafa1Obj!!.properties.containsKey(""))
+
+        // Ensure dead reference ID c960ae3a-5fef-4310-b7f1-4e352d990533 is purged
+        val almakProp = almafa1Obj.properties["almák"] as? ObjectInstance
+        assertNotNull(almakProp)
+        assertTrue(almakProp!!.items.none { (it as? Value.ObjectRefNode)?.id == "c960ae3a-5fef-4310-b7f1-4e352d990533" })
+
+        // Ensure every remaining item in almakProp.items points to a valid Alma object
+        almakProp.items.forEach { item ->
+            val refId = (item as Value.ObjectRefNode).id
+            val foundItemObj = cleanedWs.objectRefs[refId]
+            assertNotNull("Item $refId should exist in objectRefs!", foundItemObj)
+            assertEquals("Alma", foundItemObj!!.className)
+        }
+    }
+
+    @Test
     fun testListAddRuleEvaluationNestedArrayListProperty() {
         val classAlma = ClassDef("Alma", mapOf("szín" to "StringNode", "súly" to "NumberNode"))
         val classAlmafa = ClassDef("Almafa", mapOf("kor" to "NumberNode", "almák" to "ArrayList"))

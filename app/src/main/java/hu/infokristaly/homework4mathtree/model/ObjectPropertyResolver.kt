@@ -410,7 +410,7 @@ object ObjectPropertyResolver {
         val propName = pathSegments[0]
 
         if (pathSegments.size == 1) {
-            val updatedProps = obj.properties + (propName to newSubObj)
+            val updatedProps = obj.properties.filterKeys { it.isNotEmpty() } + (propName to newSubObj)
             return obj.copy(properties = updatedProps)
         } else {
             val existingPropVal = obj.properties[propName]
@@ -435,7 +435,7 @@ object ObjectPropertyResolver {
                 }
             }
             val updatedChild = updateNestedObjectObject(childObj, pathSegments.subList(1, pathSegments.size), newSubObj, ws, simulation)
-            val updatedProps = obj.properties + (propName to updatedChild)
+            val updatedProps = obj.properties.filterKeys { it.isNotEmpty() } + (propName to updatedChild)
             return obj.copy(properties = updatedProps)
         }
     }
@@ -644,9 +644,43 @@ object ObjectPropertyResolver {
             }
 
             val uuidRegex = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
-            val finalRefs = updatedCandidateMap.filterKeys { it !in toRemoveIds }
+
+            fun sanitizeObj(objInst: ObjectInstance): ObjectInstance {
+                val cleanedProps = objInst.properties.filterKeys { it.isNotEmpty() }.mapValues { (_, pVal) ->
+                    if (pVal is ObjectInstance) sanitizeObj(pVal) else pVal
+                }
+                if (objInst.items.isEmpty()) return objInst.copy(properties = cleanedProps)
+
+                val cleanedItems = objInst.items.mapNotNull { item ->
+                    val strVal = if (item is Value.ObjectRefNode) item.id else item.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
+                    if (strVal.isEmpty()) {
+                        item
+                    } else {
+                        val target = updatedCandidateMap[strVal]
+                            ?: updatedCandidateMap.values.find { it.id == strVal || it.name.equals(strVal, ignoreCase = true) }
+                            ?: currentWs.objectRefs[strVal]
+                            ?: currentWs.objects[strVal]
+                        if (target != null) {
+                            if (target.className == "ObjectRefNode") {
+                                val targetId = getReferencedObjectId(target, currentWs)
+                                Value.ObjectRefNode(targetId)
+                            } else {
+                                Value.ObjectRefNode(target.id)
+                            }
+                        } else {
+                            if (uuidRegex.matches(strVal)) null else item
+                        }
+                    }
+                }
+                return objInst.copy(properties = cleanedProps, items = cleanedItems)
+            }
+
+            val finalRefs = updatedCandidateMap
+                .filterKeys { it !in toRemoveIds }
+                .mapValues { (_, obj) -> sanitizeObj(obj) }
+
             val finalObjects = currentWs.objects
-                .filterKeys { key -> !uuidRegex.matches(key) }
+                .filterKeys { key -> key.isNotEmpty() && !uuidRegex.matches(key) }
                 .filterValues { getReferencedObjectId(it, currentWs) !in toRemoveIds }
                 .mapValues { (name, obj) ->
                     createObjectRefNode(name, getReferencedObjectId(obj, currentWs), obj.id)

@@ -1869,11 +1869,11 @@ fun RecursiveObjectPropertiesEditor(
 
             if (isArrayListType) {
                 val listObj: ObjectInstance = when (propVal) {
-                    is ObjectInstance -> propVal
+                    is ObjectInstance -> propVal.copy(name = fullPath)
                     is Value.ListValue -> ObjectInstance(name = fullPath, className = "ArrayList", items = propVal.elements)
                     else -> {
                         val strName = getPropertyValueAsString(propVal).trim().removeSurrounding("\"").removeSurrounding("'")
-                        objectsList[strName] ?: ObjectInstance(name = fullPath, className = "ArrayList", items = emptyList())
+                        objectsList[strName]?.copy(name = fullPath) ?: ObjectInstance(name = fullPath, className = "ArrayList", items = emptyList())
                     }
                 }
 
