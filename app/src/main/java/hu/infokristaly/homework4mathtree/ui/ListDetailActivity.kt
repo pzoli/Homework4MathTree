@@ -518,6 +518,20 @@ fun ListDetailScreen(
     }
 
     if (showAddItemDialog) {
+        val uuidRegex = remember { Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$") }
+        val selectableObjectNames = remember(objectsMapState) {
+            objectsMapState.values
+                .filter { obj ->
+                    obj.className != "ObjectRefNode" &&
+                    obj.name.isNotEmpty() &&
+                    !uuidRegex.matches(obj.name) &&
+                    !obj.name.contains("_")
+                }
+                .map { it.name }
+                .distinct()
+                .sorted()
+        }
+
         AlertDialog(
             onDismissRequest = { showAddItemDialog = false },
             title = { Text("Új Elem Hozzáadása a Listához") },
@@ -538,7 +552,7 @@ fun ListDetailScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    if (objectsMapState.isNotEmpty()) {
+                    if (selectableObjectNames.isNotEmpty()) {
                         Text("Létező Objektumok kiválasztása:", style = MaterialTheme.typography.labelSmall)
                         Row(
                             modifier = Modifier
@@ -546,7 +560,7 @@ fun ListDetailScreen(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            objectsMapState.keys.forEach { oName ->
+                            selectableObjectNames.forEach { oName ->
                                 FilterChip(
                                     selected = selectedObjNameForNewItem == oName || newItemValueInput == oName,
                                     onClick = {
@@ -565,7 +579,11 @@ fun ListDetailScreen(
                     onClick = {
                         val input = newItemValueInput.trim()
                         if (input.isNotEmpty()) {
-                            val targetObj = objectsMapState.values.find { it.id == input || it.name.equals(input, ignoreCase = true) } ?: objectsMapState[input]
+                            val targetObj = objectsMapState.values.find {
+                                it.className != "ObjectRefNode" &&
+                                (it.name.equals(input, ignoreCase = true) || it.id == input)
+                            } ?: objectsMapState[input]
+
                             val newValue = if (targetObj != null) {
                                 Value.ObjectRefNode(targetObj.id)
                             } else {
