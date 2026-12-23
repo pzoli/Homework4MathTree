@@ -320,38 +320,7 @@ fun MathTreeApp(
         }
     }
 
-    // ListDetailActivity indító (Lista elemeinek kibontott megjelenítése/szerkesztése)
-    val listDetailLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            val data = result.data ?: return@rememberLauncherForActivityResult
-            val listObject = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                data.getSerializableExtra(ListDetailActivity.EXTRA_LIST_OBJECT, ObjectInstance::class.java)
-            } else {
-                @Suppress("DEPRECATION")
-                data.getSerializableExtra(ListDetailActivity.EXTRA_LIST_OBJECT) as? ObjectInstance
-            }
-            val updatedObjectsList = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                data.getSerializableExtra(ListDetailActivity.EXTRA_OBJECTS_LIST, ArrayList::class.java)
-            } else {
-                @Suppress("DEPRECATION")
-                data.getSerializableExtra(ListDetailActivity.EXTRA_OBJECTS_LIST) as? ArrayList<*>
-            }
-            if (listObject != null) {
-                if (listObject.name.contains(".")) {
-                    viewModel.updateObjectPropertyWithObject(listObject.name, listObject)
-                } else {
-                    viewModel.addOrUpdateObject(listObject)
-                }
-            }
-            updatedObjectsList?.filterIsInstance<ObjectInstance>()?.forEach { obj ->
-                if (obj.className != "ObjectRefNode" && obj.name != listObject?.name && !obj.name.contains(".")) {
-                    viewModel.addOrUpdateObject(obj)
-                }
-            }
-        }
-    }
+
 
     // ObjectRefsAdminActivity indító
     val objectRefsAdminLauncher = rememberLauncherForActivityResult(
@@ -941,22 +910,6 @@ fun MathTreeApp(
                                         }
 
                                         Row {
-                                            if (canonicalObj.className.equals("ArrayList", ignoreCase = true) || canonicalObj.className.equals("List", ignoreCase = true)) {
-                                                IconButton(
-                                                    onClick = {
-                                                        val allObjectsAndRefs = (viewModel.objectRefsList.values + objectsList.values).distinctBy { it.id }
-                                                        ListDetailActivity.launch(
-                                                            context = context,
-                                                            launcher = listDetailLauncher,
-                                                            listObject = canonicalObj,
-                                                            classDefs = allSimulationClassDefsList,
-                                                            objects = allObjectsAndRefs
-                                                        )
-                                                    }
-                                                ) {
-                                                    Text("📋", fontSize = 16.sp)
-                                                }
-                                            }
                                             IconButton(
                                                 onClick = {
                                                     val allObjectsAndRefs = (viewModel.objectRefsList.values + objectsList.values).distinctBy { it.id }
@@ -1023,47 +976,26 @@ fun MathTreeApp(
                                     }
 
                                     if (canonicalObj.className.equals("ArrayList", ignoreCase = true) || canonicalObj.className.equals("List", ignoreCase = true)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = if (canonicalObj.items.isEmpty()) "Lista üres []" else {
-                                                    val displayItems = canonicalObj.items.map { item ->
-                                                        val strVal = item.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
-                                                        val targetObj = viewModel.objectRefsList[strVal]
-                                                            ?: ObjectPropertyResolver.findObject(strVal, activeWorkspace, viewModel.simulation)
-                                                        val nameStr = targetObj?.name?.takeIf { it.isNotEmpty() }
-                                                        if (nameStr != null && nameStr != strVal) {
-                                                            "$nameStr ($strVal)"
-                                                        } else {
-                                                            strVal
-                                                        }
+                                        Text(
+                                            text = if (canonicalObj.items.isEmpty()) "Lista üres []" else {
+                                                val displayItems = canonicalObj.items.map { item ->
+                                                    val strVal = item.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
+                                                    val targetObj = viewModel.objectRefsList[strVal]
+                                                        ?: ObjectPropertyResolver.findObject(strVal, activeWorkspace, viewModel.simulation)
+                                                    val nameStr = targetObj?.name?.takeIf { it.isNotEmpty() }
+                                                    if (nameStr != null && nameStr != strVal) {
+                                                        "$nameStr ($strVal)"
+                                                    } else {
+                                                        strVal
                                                     }
-                                                    "Elemek (${canonicalObj.items.size}): [${displayItems.joinToString(", ")}]"
-                                                },
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Button(
-                                                onClick = {
-                                                    val allObjectsAndRefs = (viewModel.objectRefsList.values + objectsList.values).distinctBy { it.id }
-                                                    ListDetailActivity.launch(
-                                                        context = context,
-                                                        launcher = listDetailLauncher,
-                                                        listObject = canonicalObj,
-                                                        classDefs = allSimulationClassDefsList,
-                                                        objects = allObjectsAndRefs
-                                                    )
-                                                },
-                                                modifier = Modifier.padding(start = 8.dp)
-                                            ) {
-                                                Text("📋 Lista Kibontása", fontSize = 12.sp)
-                                            }
-                                        }
+                                                }
+                                                "Elemek (${canonicalObj.items.size}): [${displayItems.joinToString(", ")}]"
+                                            },
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
                                     }
 
                                     // REKURZÍV FELÜLETI SZERKESZTŐ AZ OBJEKTUM KÁRTYÁN
@@ -1089,16 +1021,6 @@ fun MathTreeApp(
                                         },
                                         onNullifySubObject = { path ->
                                             viewModel.nullifyObjectProperty(path)
-                                        },
-                                        onOpenListEditor = { listObj ->
-                                            val allObjectsAndRefs = (viewModel.objectRefsList.values + objectsList.values).distinctBy { it.id }
-                                            ListDetailActivity.launch(
-                                                context = context,
-                                                launcher = listDetailLauncher,
-                                                listObject = listObj,
-                                                classDefs = allSimulationClassDefsList,
-                                                objects = allObjectsAndRefs
-                                            )
                                         }
                                     )
                                 }
