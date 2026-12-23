@@ -472,12 +472,8 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
 
     fun removeObject(target: String) {
         val currentWs = activeWorkspace
-        val targetObj = ObjectPropertyResolver.findObject(target, currentWs, simulation)
-        val targetId = targetObj?.id ?: target
-        val targetName = targetObj?.name ?: target
-
         val updatedObjects = currentWs.objects.filter { (key, obj) ->
-            key != targetId && key != targetName && obj.id != targetId && !obj.name.equals(targetName, ignoreCase = true)
+            !key.equals(target, ignoreCase = true) && !obj.id.equals(target, ignoreCase = true) && !obj.name.equals(target, ignoreCase = true)
         }
 
         val updatedWs = ObjectPropertyResolver.updateRefCountsAndCleanup(currentWs.copy(objects = updatedObjects))
@@ -856,21 +852,15 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                                 val sourceObj = ObjectPropertyResolver.findObject(sourceObjName, freshWs, simulation)
 
                                                 if (sourceObj != null) {
-                                                    val newObjId = java.util.UUID.randomUUID().toString()
-                                                    val newObjectInRefs = ObjectInstance(
-                                                        id = newObjId,
-                                                        name = action.targetVariable,
-                                                        className = sourceObj.className,
-                                                        properties = sourceObj.properties,
-                                                        items = sourceObj.items
-                                                    )
-
                                                     val objectsWithoutTarget = freshWs.objects - action.targetVariable
-                                                    val refNodeObj = ObjectPropertyResolver.createObjectRefNode(name = action.targetVariable, targetObjId = newObjId, existingRefNodeId = freshWs.objects[action.targetVariable]?.id)
+                                                    val refNodeObj = ObjectPropertyResolver.createObjectRefNode(
+                                                        name = action.targetVariable,
+                                                        targetObjId = sourceObj.id,
+                                                        existingRefNodeId = freshWs.objects[action.targetVariable]?.id
+                                                    )
                                                     val updatedObjects = objectsWithoutTarget + (action.targetVariable to refNodeObj)
-                                                    val updatedRefs = freshWs.objectRefs + (newObjId to newObjectInRefs)
 
-                                                    val rawWs = freshWs.copy(objects = updatedObjects, objectRefs = updatedRefs)
+                                                    val rawWs = freshWs.copy(objects = updatedObjects)
                                                     val cleanedWs = ObjectPropertyResolver.updateRefCountsAndCleanup(rawWs)
                                                     simulation = simulation.copy(workspaces = simulation.workspaces + (currentRuleWsName to cleanedWs))
                                                     updatedVars.remove(action.targetVariable)
@@ -968,20 +958,14 @@ class MathTreeViewModel(application: Application) : AndroidViewModel(application
                                     is RuleAction.DeleteObject -> {
                                         withContext(Dispatchers.Main) {
                                             val freshWs = simulation.workspaces[currentRuleWsName] ?: activeWorkspace
-                                            val targetObj = ObjectPropertyResolver.findObject(action.target, freshWs, simulation)
+                                            val updatedObjects = freshWs.objects.filter { (key, obj) ->
+                                                !key.equals(action.target, ignoreCase = true) && !obj.id.equals(action.target, ignoreCase = true) && !obj.name.equals(action.target, ignoreCase = true)
+                                            }
 
-                                            if (targetObj != null) {
-                                                val targetId = targetObj.id
-                                                val targetName = targetObj.name
-
-                                                val updatedObjects = freshWs.objects.filter { (key, obj) ->
-                                                    key != targetId && key != targetName && obj.id != targetId && !obj.name.equals(targetName, ignoreCase = true)
-                                                }
-
-                                                val updatedWs = ObjectPropertyResolver.updateRefCountsAndCleanup(freshWs.copy(objects = updatedObjects))
-                                                val updatedWorkspaces = simulation.workspaces + (currentRuleWsName to updatedWs)
-                                                simulation = simulation.copy(workspaces = updatedWorkspaces)
-                                            } else if (action.target.contains(".")) {
+                                            val updatedWs = ObjectPropertyResolver.updateRefCountsAndCleanup(freshWs.copy(objects = updatedObjects))
+                                            val updatedWorkspaces = simulation.workspaces + (currentRuleWsName to updatedWs)
+                                            simulation = simulation.copy(workspaces = updatedWorkspaces)
+                                            if (action.target.contains(".")) {
                                                 nullifyObjectProperty(action.target)
                                             }
                                         }

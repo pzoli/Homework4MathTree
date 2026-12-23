@@ -924,8 +924,9 @@ fun MathTreeApp(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
+                                            val displayName = if (obj.name.isNotEmpty()) obj.name else canonicalObj.name
                                             Text(
-                                                text = "🍏 ${canonicalObj.name}",
+                                                text = "🍏 $displayName",
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 15.sp
                                             )
@@ -962,7 +963,7 @@ fun MathTreeApp(
                                                     ObjectInstanceEditorActivity.launch(
                                                         context = context,
                                                         launcher = objectInstanceEditorLauncher,
-                                                        editingObjectName = canonicalObj.name,
+                                                        editingObjectName = obj.name,
                                                         objectInstance = canonicalObj,
                                                         classDefs = allSimulationClassDefsList,
                                                         objects = allObjectsAndRefs
@@ -972,7 +973,7 @@ fun MathTreeApp(
                                                 Text("✏️", fontSize = 16.sp)
                                             }
                                             IconButton(
-                                                onClick = { viewModel.removeObject(canonicalObj.name) }
+                                                onClick = { viewModel.removeObject(obj.id) }
                                             ) {
                                                 Text("🗑️", fontSize = 16.sp)
                                             }
@@ -1033,8 +1034,12 @@ fun MathTreeApp(
                                                         val strVal = item.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
                                                         val targetObj = viewModel.objectRefsList[strVal]
                                                             ?: ObjectPropertyResolver.findObject(strVal, activeWorkspace, viewModel.simulation)
-                                                        val nameStr = targetObj?.name ?: item.toDisplayString()
-                                                        "$nameStr ($strVal)"
+                                                        val nameStr = targetObj?.name?.takeIf { it.isNotEmpty() }
+                                                        if (nameStr != null && nameStr != strVal) {
+                                                            "$nameStr ($strVal)"
+                                                        } else {
+                                                            strVal
+                                                        }
                                                     }
                                                     "Elemek (${canonicalObj.items.size}): [${displayItems.joinToString(", ")}]"
                                                 },
@@ -1062,13 +1067,15 @@ fun MathTreeApp(
                                     }
 
                                     // REKURZÍV FELÜLETI SZERKESZTŐ AZ OBJEKTUM KÁRTYÁN
-                                    val allObjectsAndRefsMap = (viewModel.objectRefsList.values + objectsList.values)
+                                    val allObjectsAndRefsMap = (viewModel.simulation.workspaces.values.flatMap { it.objectRefs.values + it.objects.values } + viewModel.objectRefsList.values + objectsList.values)
                                         .distinctBy { it.id }
                                         .flatMap { listOf(it.name to it, it.id to it) }
                                         .toMap()
 
+                                    val cardObjName = if (obj.name.isNotEmpty()) obj.name else canonicalObj.name
+
                                     RecursiveObjectPropertiesEditor(
-                                        parentPath = canonicalObj.name,
+                                        parentPath = cardObjName,
                                         properties = canonicalObj.properties,
                                         className = canonicalObj.className,
                                         classDefsList = allSimulationClassDefsMap,
@@ -1914,9 +1921,14 @@ fun RecursiveObjectPropertiesEditor(
                             text = if (listObj.items.isEmpty()) "Lista üres []" else {
                                 val displayItems = listObj.items.map { item ->
                                     val strVal = item.toDisplayString().trim().removeSurrounding("\"").removeSurrounding("'")
-                                    val targetObj = objectsList[strVal] ?: objectsList.values.find { it.id == strVal || it.name.equals(strVal, ignoreCase = true) }
-                                    val nameStr = targetObj?.name ?: item.toDisplayString()
-                                    "$nameStr ($strVal)"
+                                    val targetObj = objectsList[strVal]
+                                        ?: objectsList.values.find { it.id == strVal || it.name.equals(strVal, ignoreCase = true) }
+                                    val nameStr = targetObj?.name?.takeIf { it.isNotEmpty() }
+                                    if (nameStr != null && nameStr != strVal) {
+                                        "$nameStr ($strVal)"
+                                    } else {
+                                        strVal
+                                    }
                                 }
                                 "Elemek (${listObj.items.size}): [${displayItems.joinToString(", ")}]"
                             },
